@@ -2,6 +2,8 @@ extends SceneTree
 
 const Movimento = preload("res://systems/movimento.gd")
 const Combate = preload("res://systems/combate.gd")
+const HeroisDados = preload("res://systems/herois_dados.gd")
+const ModeloHeroi = preload("res://characters/modelo_heroi.gd")
 
 var falhas := 0
 
@@ -14,33 +16,23 @@ func aprox(a: float, b: float) -> bool:
 	return absf(a - b) < 0.001
 
 func _initialize() -> void:
-	_testar_cena_principal()
 	_testar_scripts()
 	_testar_movimento()
 	_testar_combate()
+	_testar_dados_e_modelos()
 	_testar_heroi()
 	_testar_alvo()
 	_testar_ataque()
+	_testar_estrutura()
+	_testar_cena_principal()
+	_testar_mapa()
+	_testar_hud()
 	conferir(bool(ProjectSettings.get_setting("rendering/textures/vram_compression/import_etc2_astc", false)), "compressão Android ativa")
 	print("RESULTADO: %d falha(s)" % falhas)
 	quit(1 if falhas > 0 else 0)
 
-func _testar_cena_principal() -> void:
-	var cena: PackedScene = load("res://environments/main.tscn")
-	conferir(cena != null, "cena principal carrega")
-	if cena == null:
-		return
-	var no := cena.instantiate()
-	conferir(no is Node3D, "cena principal é 3D")
-	conferir(no.has_node("Camera"), "cena tem câmera")
-	conferir(no.has_node("Heroi"), "cena tem herói")
-	conferir(no.has_node("Alvo"), "cena tem alvo")
-	conferir(no.has_node("Marcador"), "cena tem marcador de destino")
-	conferir(no.get_script() != null and no.get_script().can_instantiate(), "script principal compila")
-	no.free()
-
 func _testar_scripts() -> void:
-	for caminho in ["res://scripts/main.gd", "res://characters/heroi.gd", "res://characters/alvo.gd", "res://systems/movimento.gd", "res://systems/combate.gd"]:
+	for caminho in ["res://scripts/main.gd", "res://characters/heroi.gd", "res://characters/alvo.gd", "res://characters/estrutura.gd", "res://characters/modelo_heroi.gd", "res://environments/mapa.gd", "res://interface/hud.gd", "res://systems/movimento.gd", "res://systems/combate.gd", "res://systems/herois_dados.gd", "res://systems/pecas.gd"]:
 		var codigo: Script = load(caminho)
 		conferir(codigo != null and codigo.can_instantiate(), "compila " + caminho)
 
@@ -50,7 +42,7 @@ func _testar_movimento() -> void:
 	var chegada: Vector3 = Movimento.proximo_passo(Vector3.ZERO, Vector3(2, 0, 0), 6.0, 0.5)
 	conferir(aprox(chegada.x, 2.0), "passo não ultrapassa o alvo")
 	var limitado: Vector3 = Movimento.limitar_ao_mapa(Vector3(50, 1, -50))
-	conferir(aprox(limitado.x, 9.5) and aprox(limitado.z, -9.5) and aprox(limitado.y, 1.0), "limita ao mapa")
+	conferir(aprox(limitado.x, 19.0) and aprox(limitado.z, -35.0) and aprox(limitado.y, 1.0), "limita ao mapa")
 	var reto = Movimento.ponto_no_chao(Vector3(0, 10, 0), Vector3(0, -1, 0))
 	conferir(reto != null and aprox(reto.x, 0.0) and aprox(reto.y, 0.0) and aprox(reto.z, 0.0), "raio para baixo acerta o chão")
 	var inclinado = Movimento.ponto_no_chao(Vector3(0, 10, 0), Vector3(1, -1, 0).normalized())
@@ -66,6 +58,28 @@ func _testar_combate() -> void:
 	conferir(Combate.em_alcance(Vector3.ZERO, Vector3(2, 0, 0), 2.0), "alvo no limite está ao alcance")
 	conferir(not Combate.em_alcance(Vector3.ZERO, Vector3(2.5, 0, 0), 2.0), "alvo longe está fora do alcance")
 
+func _contagem_modelo(id: String) -> int:
+	var raiz := Node3D.new()
+	ModeloHeroi.construir(raiz, id, Color(1, 0, 0))
+	var n: int = raiz.get_child_count()
+	raiz.free()
+	return n
+
+func _testar_dados_e_modelos() -> void:
+	var contagens := []
+	for id in HeroisDados.ORDEM:
+		var d: Dictionary = HeroisDados.obter(id)
+		var completo := true
+		for chave in ["nome", "vida", "velocidade", "dano", "alcance", "intervalo", "cor", "descricao"]:
+			if not d.has(chave):
+				completo = false
+		conferir(completo, "perfil completo de " + id)
+		conferir(HeroisDados.resumo(id).length() > 10, "resumo de " + id)
+		var n: int = _contagem_modelo(id)
+		conferir(n >= 8, "modelo 3D de %s tem peças (%d)" % [id, n])
+		contagens.append(n)
+	conferir(contagens[0] != contagens[1] and contagens[1] != contagens[2] and contagens[0] != contagens[2], "os três modelos são diferentes")
+
 ## O herói é testado fora da árvore da cena (usa posição local), chamando o passo de física à mão.
 func _testar_heroi() -> void:
 	var cena: PackedScene = load("res://characters/heroi.tscn")
@@ -73,18 +87,40 @@ func _testar_heroi() -> void:
 	if cena == null:
 		return
 	var heroi = cena.instantiate()
-	heroi.position = Vector3(0, 0.9, 0)
+	heroi.configurar("guerreiro")
+	conferir(heroi.nome == "Guerreiro" and heroi.vida == 700 and heroi.vida_max == 700, "guerreiro configurado")
+	conferir(aprox(heroi.velocidade, 5.5) and heroi.dano_ataque == 35, "guerreiro tem os números certos")
+	conferir(heroi.get_node("Modelo").get_child_count() == _contagem_modelo("guerreiro"), "guerreiro tem modelo 3D")
+	heroi.configurar("mago")
+	conferir(heroi.nome == "Mago" and heroi.vida == 400, "reconfigurar vira mago")
+	conferir(heroi.get_node("Modelo").get_child_count() == _contagem_modelo("mago"), "modelo antigo é trocado pelo novo")
+	heroi.configurar("guerreiro")
+
+	heroi.position = Vector3.ZERO
 	conferir(not heroi.movendo, "herói começa parado")
 	heroi.mover_para(Vector3(3, 0, 0))
 	conferir(heroi.movendo, "herói anda depois de mover_para")
 	heroi._physics_process(0.25)
-	conferir(aprox(heroi.position.x, 1.5), "herói anda velocidade x tempo")
-	conferir(aprox(heroi.position.y, 0.9), "herói mantém a altura")
+	conferir(aprox(heroi.position.x, heroi.velocidade * 0.25), "herói anda velocidade x tempo")
+	conferir(aprox(heroi.position.y, 0.0), "herói mantém a altura")
 	heroi._physics_process(1.0)
 	conferir(aprox(heroi.position.x, 3.0), "herói para exatamente no alvo")
 	conferir(not heroi.movendo, "herói para ao chegar")
 	heroi.mover_para(Vector3(50, 0, -50))
-	conferir(aprox(heroi.alvo.x, 9.5) and aprox(heroi.alvo.z, -9.5), "alvo fora do mapa é limitado")
+	conferir(aprox(heroi.alvo.x, 19.0) and aprox(heroi.alvo.z, -35.0), "alvo fora do mapa é limitado")
+
+	# Dano, morte e renascimento
+	heroi.ponto_inicial = Vector3(0, 0, 27)
+	heroi.position = Vector3(5, 0, 5)
+	heroi.receber_dano(100)
+	conferir(heroi.vida == 600 and heroi.vivo, "herói perde vida")
+	heroi.receber_dano(1000)
+	conferir(heroi.vida == 0 and not heroi.vivo and not heroi.visible, "herói morre e some")
+	heroi._physics_process(2.0)
+	conferir(not heroi.vivo, "herói ainda não renasceu")
+	heroi._physics_process(3.5)
+	conferir(heroi.vivo and heroi.vida == heroi.vida_max and heroi.visible, "herói renasce com vida cheia")
+	conferir(heroi.position.is_equal_approx(Vector3(0, 0, 27)), "herói renasce na base")
 	heroi.free()
 
 func _testar_alvo() -> void:
@@ -96,10 +132,9 @@ func _testar_alvo() -> void:
 	conferir(alvo.vivo and alvo.vida == 100, "alvo começa vivo com vida cheia")
 	alvo.receber_dano(30)
 	conferir(alvo.vida == 70 and alvo.vivo, "alvo perde vida ao receber dano")
-	conferir(alvo.get_node("Rotulo").text == "Alvo 70/100", "rótulo mostra a vida")
+	conferir(alvo.get_node("Rotulo").text == "Boneco 70/100", "rótulo mostra a vida")
 	alvo.receber_dano(500)
-	conferir(alvo.vida == 0 and not alvo.vivo, "alvo morre com vida zero")
-	conferir(not alvo.visible, "alvo morto some")
+	conferir(alvo.vida == 0 and not alvo.vivo and not alvo.visible, "alvo morre e some")
 	alvo.receber_dano(10)
 	conferir(alvo.vida == 0, "alvo morto não recebe dano")
 	alvo._process(1.0)
@@ -115,25 +150,24 @@ func _testar_ataque() -> void:
 		conferir(false, "cenas do ataque carregam")
 		return
 
-	# Alvo ao alcance: ataca de imediato e depois respeita o intervalo.
+	# Corpo a corpo, alvo ao alcance: ataca de imediato e depois respeita o intervalo.
 	var heroi = cena_heroi.instantiate()
 	var alvo = cena_alvo.instantiate()
-	heroi.position = Vector3(0, 0.9, 0)
+	heroi.configurar("guerreiro")
+	heroi.position = Vector3.ZERO
 	alvo.position = Vector3(1.5, 0, 0)
 	heroi.atacar(alvo)
 	conferir(heroi.inimigo == alvo, "herói escolhe o alvo")
 	heroi._physics_process(0.1)
-	conferir(alvo.vida == 80, "primeiro ataque causa 20 de dano")
+	conferir(alvo.vida == 100 - heroi.dano_ataque, "primeiro ataque causa dano")
 	heroi._physics_process(0.1)
-	conferir(alvo.vida == 80, "herói espera o intervalo entre ataques")
-	heroi._physics_process(0.8)
-	conferir(alvo.vida == 60, "segundo ataque depois do intervalo")
+	conferir(alvo.vida == 100 - heroi.dano_ataque, "herói espera o intervalo entre ataques")
+	heroi._physics_process(heroi.intervalo_ataque)
+	conferir(alvo.vida == 100 - 2 * heroi.dano_ataque, "segundo ataque depois do intervalo")
 	conferir(aprox(heroi.position.x, 0.0), "herói não anda quando já está ao alcance")
-	heroi._physics_process(0.8)
-	heroi._physics_process(0.8)
-	heroi._physics_process(0.8)
+	heroi._physics_process(heroi.intervalo_ataque)
 	conferir(alvo.vida == 0 and not alvo.vivo, "herói derrota o alvo")
-	heroi._physics_process(0.8)
+	heroi._physics_process(heroi.intervalo_ataque)
 	conferir(heroi.inimigo == null, "herói solta o alvo derrotado")
 	heroi.atacar(alvo)
 	conferir(heroi.inimigo == null, "herói não ataca alvo derrotado")
@@ -143,18 +177,153 @@ func _testar_ataque() -> void:
 	# Alvo longe: o herói persegue e só ataca quando chega ao alcance.
 	var heroi2 = cena_heroi.instantiate()
 	var alvo2 = cena_alvo.instantiate()
-	heroi2.position = Vector3(0, 0.9, 0)
+	heroi2.configurar("guerreiro")
+	heroi2.position = Vector3.ZERO
 	alvo2.position = Vector3(7, 0, 0)
 	heroi2.atacar(alvo2)
 	heroi2._physics_process(0.5)
-	conferir(aprox(heroi2.position.x, 3.0) and alvo2.vida == 100, "herói persegue o alvo longe")
+	conferir(aprox(heroi2.position.x, heroi2.velocidade * 0.5) and alvo2.vida == 100, "herói persegue o alvo longe")
 	heroi2._physics_process(0.5)
-	conferir(aprox(heroi2.position.x, 6.0) and alvo2.vida == 100, "herói continua perseguindo")
+	conferir(aprox(heroi2.position.x, heroi2.velocidade) and alvo2.vida == 100, "herói continua perseguindo")
 	heroi2._physics_process(0.1)
-	conferir(alvo2.vida == 80, "herói ataca ao chegar ao alcance")
-
-	# Mandar andar cancela o ataque.
-	heroi2.mover_para(Vector3(0, 0, 0))
+	conferir(alvo2.vida == 100 - heroi2.dano_ataque, "herói ataca ao chegar ao alcance")
+	heroi2.mover_para(Vector3.ZERO)
 	conferir(heroi2.inimigo == null and heroi2.movendo, "mover cancela o ataque")
 	heroi2.free()
 	alvo2.free()
+
+	# Herói de longe: ataca sem andar.
+	var heroi3 = cena_heroi.instantiate()
+	var alvo3 = cena_alvo.instantiate()
+	heroi3.configurar("arqueiro")
+	heroi3.position = Vector3.ZERO
+	alvo3.position = Vector3(6, 0, 0)
+	heroi3.atacar(alvo3)
+	heroi3._physics_process(0.1)
+	conferir(aprox(heroi3.position.x, 0.0) and alvo3.vida == 100 - heroi3.dano_ataque, "arqueiro ataca de longe sem andar")
+	heroi3.free()
+	alvo3.free()
+
+	# Herói morto não ataca.
+	var heroi4 = cena_heroi.instantiate()
+	var alvo4 = cena_alvo.instantiate()
+	heroi4.configurar("guerreiro")
+	heroi4.receber_dano(10000)
+	heroi4.atacar(alvo4)
+	conferir(heroi4.inimigo == null, "herói morto não escolhe alvo")
+	heroi4.free()
+	alvo4.free()
+
+func _testar_estrutura() -> void:
+	var cena: PackedScene = load("res://characters/estrutura.tscn")
+	var cena_heroi: PackedScene = load("res://characters/heroi.tscn")
+	conferir(cena != null, "estrutura carrega")
+	if cena == null or cena_heroi == null:
+		return
+	var torre = cena.instantiate()
+	torre.configurar("torre", "vermelha")
+	torre.position = Vector3(0, 0, -10)
+	conferir(torre.vida == 400 and aprox(torre.raio, 1.2) and torre.get_child_count() > 3, "torre configurada com modelo")
+	conferir(torre.get_node("Rotulo").text == "Torre 400/400", "rótulo da torre")
+	var eventos := []
+	torre.destruida.connect(func(e): eventos.append(e))
+
+	var heroi = cena_heroi.instantiate()
+	heroi.configurar("guerreiro")
+	heroi.position = Vector3(0, 0, -5)
+	torre.atacar_herois([heroi], 0.1)
+	conferir(heroi.vida == heroi.vida_max - torre.dano, "torre ataca herói ao alcance")
+	torre.atacar_herois([heroi], 0.1)
+	conferir(heroi.vida == heroi.vida_max - torre.dano, "torre espera o intervalo")
+	torre.atacar_herois([heroi], torre.intervalo)
+	conferir(heroi.vida == heroi.vida_max - 2 * torre.dano, "torre ataca de novo depois do intervalo")
+	heroi.position = Vector3(0, 0, 20)
+	torre.atacar_herois([heroi], torre.intervalo)
+	conferir(heroi.vida == heroi.vida_max - 2 * torre.dano, "torre não ataca herói fora do alcance")
+	heroi.position = Vector3(0, 0, -5)
+	heroi.receber_dano(10000)
+	torre.atacar_herois([heroi], torre.intervalo)
+	conferir(not heroi.vivo and heroi.vida == 0, "torre ignora herói derrotado")
+
+	torre.receber_dano(100)
+	conferir(torre.vida == 300 and torre.get_node("Rotulo").text == "Torre 300/400", "torre perde vida")
+	torre.receber_dano(1000)
+	conferir(not torre.vivo and not torre.visible and eventos.size() == 1, "torre destruída emite o sinal uma vez")
+	torre.receber_dano(10)
+	conferir(eventos.size() == 1, "torre destruída não emite de novo")
+	heroi.free()
+	torre.free()
+
+	var nexo = cena.instantiate()
+	nexo.configurar("nexo", "azul")
+	conferir(nexo.vida == 800 and nexo.dano == 0 and nexo.tipo == "nexo", "nexo configurado")
+	var heroi2 = cena_heroi.instantiate()
+	heroi2.configurar("mago")
+	heroi2.position = Vector3(0, 0, 3)
+	nexo.atacar_herois([heroi2], 1.0)
+	conferir(heroi2.vida == heroi2.vida_max, "nexo não ataca")
+	heroi2.free()
+	nexo.free()
+
+func _testar_cena_principal() -> void:
+	var cena: PackedScene = load("res://environments/main.tscn")
+	conferir(cena != null, "cena principal carrega")
+	if cena == null:
+		return
+	var no := cena.instantiate()
+	conferir(no is Node3D, "cena principal é 3D")
+	for nome in ["Camera", "Mapa", "Heroi", "Boneco", "Marcador", "Hud"]:
+		conferir(no.has_node(nome), "cena tem " + nome)
+	conferir(no.get_script() != null and no.get_script().can_instantiate(), "script principal compila")
+	no.free()
+
+func _testar_mapa() -> void:
+	var cena: PackedScene = load("res://environments/main.tscn")
+	if cena == null:
+		return
+	var no := cena.instantiate()
+	var mapa = no.get_node("Mapa")
+	mapa.construir()
+	conferir(mapa.estruturas.size() == 14, "mapa tem 14 estruturas")
+	var nexos := 0
+	var torres_vermelhas := 0
+	var torres_azuis := 0
+	var dentro := true
+	for e in mapa.estruturas:
+		if e.tipo == "nexo":
+			nexos += 1
+		elif e.equipe == "vermelha":
+			torres_vermelhas += 1
+		else:
+			torres_azuis += 1
+		if absf(e.position.x) > Movimento.LIMITE_X or absf(e.position.z) > Movimento.LIMITE_Z:
+			dentro = false
+	conferir(nexos == 2 and torres_vermelhas == 6 and torres_azuis == 6, "2 nexos e 6 torres por time")
+	conferir(dentro, "estruturas ficam dentro do mapa")
+	conferir(mapa.get_child_count() > 60, "mapa tem chão, lanes, floresta e estruturas (%d)" % mapa.get_child_count())
+	mapa.construir()
+	conferir(mapa.estruturas.size() == 14, "construir duas vezes não duplica")
+	no.free()
+
+func _testar_hud() -> void:
+	var cena: PackedScene = load("res://environments/main.tscn")
+	if cena == null:
+		return
+	var no := cena.instantiate()
+	var hud = no.get_node("Hud")
+	hud.construir()
+	conferir(hud.painel_selecao.find_children("*", "Button", true, false).size() == 3, "tela de escolha tem 3 botões")
+	var escolhidos := []
+	hud.heroi_escolhido.connect(func(id): escolhidos.append(id))
+	hud._ao_escolher("mago")
+	conferir(escolhidos == ["mago"], "botão emite o herói escolhido")
+	conferir(not hud.painel_selecao.visible and hud.painel_status.visible, "escolher troca a tela de escolha pelo status")
+	hud.atualizar_vida("Mago", 150, 400, true)
+	conferir(aprox(hud.barra_vida.max_value, 400.0) and aprox(hud.barra_vida.value, 150.0), "barra de vida acompanha o herói")
+	hud.atualizar_vida("Mago", 0, 400, false)
+	conferir(hud.rotulo_nome.text == "Mago (derrotado)", "nome mostra herói derrotado")
+	hud.mostrar_mensagem("VITÓRIA!")
+	conferir(hud.rotulo_mensagem.visible and hud.rotulo_mensagem.text == "VITÓRIA!", "mensagem de fim aparece")
+	hud.mostrar_mensagem("")
+	conferir(not hud.rotulo_mensagem.visible, "mensagem some quando vazia")
+	no.free()

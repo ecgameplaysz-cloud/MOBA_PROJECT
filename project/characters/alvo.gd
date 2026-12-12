@@ -11,6 +11,10 @@ var vida: int = 100
 var vivo := true
 var tempo_morto := 0.0
 
+## Tamanho do alvo, usado pelo herói para calcular alcance e toque.
+var raio := 0.6
+var altura := 1.6
+
 func _ready() -> void:
 	add_to_group("inimigos")
 	vida = vida_max
@@ -42,4 +46,4 @@ func reviver() -> void:
 func _atualizar_rotulo() -> void:
 	var rotulo = get_node_or_null("Rotulo")
 	if rotulo != null:
-		rotulo.text = "Alvo %d/%d" % [vida, vida_max]
+		rotulo.text = "Boneco %d/%d" % [vida, vida_max]

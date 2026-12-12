@@ -2,15 +2,26 @@ extends CharacterBody3D
 
 const Movimento = preload("res://systems/movimento.gd")
 const Combate = preload("res://systems/combate.gd")
+const HeroisDados = preload("res://systems/herois_dados.gd")
+const ModeloHeroi = preload("res://characters/modelo_heroi.gd")
 
-## Velocidade em metros por segundo.
-@export var velocidade: float = 6.0
-## Alcance do ataque básico, em metros.
-@export var alcance_ataque: float = 2.0
-## Dano de cada ataque.
-@export var dano_ataque: int = 20
-## Segundos entre um ataque e outro.
-@export var intervalo_ataque: float = 0.8
+## Segundos até o herói reaparecer depois de derrotado.
+const TEMPO_REVIVER := 5.0
+
+var id_heroi := ""
+var nome := ""
+var vida_max: int = 500
+var vida: int = 500
+var vivo := true
+var tempo_morto := 0.0
+
+var velocidade: float = 6.0
+var alcance_ataque: float = 2.0
+var dano_ataque: int = 20
+var intervalo_ataque: float = 0.8
+
+## Onde o herói nasce e reaparece.
+var ponto_inicial := Vector3.ZERO
 
 ## O herói usa a posição local: ele é filho direto da cena principal, que fica na
 ## origem, então local e global são iguais (e dá para testar sem a cena na árvore).
@@ -23,6 +34,48 @@ var recarga := 0.0
 
 func _ready() -> void:
 	alvo = position
+	add_to_group("herois")
+
+## Define quem é o herói: números de jogo e modelo 3D.
+func configurar(id: String) -> void:
+	var d: Dictionary = HeroisDados.obter(id)
+	id_heroi = id
+	nome = d["nome"]
+	vida_max = d["vida"]
+	vida = vida_max
+	velocidade = d["velocidade"]
+	dano_ataque = d["dano"]
+	alcance_ataque = d["alcance"]
+	intervalo_ataque = d["intervalo"]
+	var modelo: Node3D = get_node("Modelo")
+	for filho in modelo.get_children():
+		modelo.remove_child(filho)
+		filho.free()
+	ModeloHeroi.construir(modelo, id, d["cor"])
+
+func receber_dano(dano: int) -> void:
+	if not vivo:
+		return
+	vida = Combate.aplicar_dano(vida, dano)
+	if vida <= 0:
+		_morrer()
+
+func _morrer() -> void:
+	vivo = false
+	vida = 0
+	inimigo = null
+	movendo = false
+	tempo_morto = 0.0
+	visible = false
+
+func reviver() -> void:
+	vivo = true
+	vida = vida_max
+	inimigo = null
+	movendo = false
+	visible = true
+	position = ponto_inicial
+	alvo = position
 
 ## Manda o herói andar até um ponto do chão (limitado ao mapa). Cancela o ataque.
 func mover_para(ponto: Vector3) -> void:
@@ -33,12 +86,17 @@ func mover_para(ponto: Vector3) -> void:
 
 ## Manda o herói perseguir e atacar um inimigo.
 func atacar(novo) -> void:
-	if novo == null or not novo.vivo:
+	if not vivo or novo == null or not novo.vivo:
 		return
 	inimigo = novo
 	movendo = false
 
 func _physics_process(delta: float) -> void:
+	if not vivo:
+		tempo_morto += delta
+		if tempo_morto >= TEMPO_REVIVER:
+			reviver()
+		return
 	recarga = maxf(0.0, recarga - delta)
 	if inimigo != null:
 		if not is_instance_valid(inimigo) or not inimigo.vivo:
@@ -61,7 +119,8 @@ func _perseguir_e_atacar(delta: float) -> void:
 	var olhar: Vector3 = inimigo.position - position
 	if olhar.length() > 0.05:
 		rotation.y = lerp_angle(rotation.y, atan2(-olhar.x, -olhar.z), 12.0 * delta)
-	if not Combate.em_alcance(position, inimigo.position, alcance_ataque):
+	var alcance_total: float = alcance_ataque + float(inimigo.raio)
+	if not Combate.em_alcance(position, inimigo.position, alcance_total):
 		var destino := Vector3(inimigo.position.x, position.y, inimigo.position.z)
 		position = Movimento.proximo_passo(position, destino, velocidade, delta)
 		alvo = position
