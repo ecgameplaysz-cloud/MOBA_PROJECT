@@ -1,0 +1,7 @@
+.godot/
+build/
+*.apk
+*.aab
+*.keystore
+!android/debug.keystore
+*.env
