@@ -1,0 +1,73 @@
+name: android
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["project/**"]
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GODOT: "4.7.2"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extrair o ZIP (só na primeira vez)
+        run: |
+          shopt -s nullglob
+          zips=(moba_project*.zip)
+          if [ ${#zips[@]} -gt 0 ]; then
+            unzip -o "${zips[0]}"
+            rm "${zips[@]}"
+            git config user.name moba-bot
+            git config user.email moba-bot@users.noreply.github.com
+            git add -A -- . ':!.github/workflows'
+            git commit -m "infraestrutura inicial 0.1.0"
+            git push
+          fi
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "17"}
+      - name: Baixar Godot e modelos de exportação
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/$GODOT-stable
+          bin=Godot_v$GODOT-stable_linux.x86_64
+          tpl=Godot_v$GODOT-stable_export_templates.tpz
+          cd "$RUNNER_TEMP"
+          curl -fsSLO $base/$bin.zip
+          curl -fsSLO $base/$tpl
+          curl -fsSLO $base/SHA512-SUMS.txt
+          grep -E " ($bin.zip|$tpl)$" SHA512-SUMS.txt | sha512sum -c -
+          unzip -q $bin.zip && mv $bin godot
+          dir=$HOME/.local/share/godot/export_templates/$GODOT.stable
+          mkdir -p $dir && unzip -q $tpl && mv templates/* $dir/
+      - name: Configurar Android
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "build-tools;35.0.1" "platforms;android-35" > /dev/null
+          mkdir -p ~/.config/godot
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" > ~/.config/godot/editor_settings-4.7.tres
+      - name: Importar e testar
+        run: |
+          "$RUNNER_TEMP/godot" --headless --path project --import
+          set -o pipefail
+          "$RUNNER_TEMP/godot" --headless --path project -s res://tests/run_tests.gd 2>&1 | tee testes.log
+          ! grep -E "SCRIPT ERROR|Parse Error" testes.log
+          grep -q "RESULTADO: 0 falha" testes.log
+      - name: Gerar APK de depuração
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ github.workspace }}/android/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: |
+          mkdir -p build
+          "$RUNNER_TEMP/godot" --headless --path project --export-debug Android "$PWD/build/moba.apk"
+          test -s build/moba.apk
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify build/moba.apk
+          echo "APK gerado e assinatura conferida: $(du -h build/moba.apk | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moba-apk
+          path: build/moba.apk
+          retention-days: 7
+          if-no-files-found: error
