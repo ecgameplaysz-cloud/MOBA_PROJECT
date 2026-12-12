@@ -1,0 +1,45 @@
+extends Node3D
+
+const Combate = preload("res://systems/combate.gd")
+
+## Segundos até o alvo reaparecer depois de derrotado.
+const TEMPO_REVIVER := 3.0
+
+@export var vida_max: int = 100
+
+var vida: int = 100
+var vivo := true
+var tempo_morto := 0.0
+
+func _ready() -> void:
+	add_to_group("inimigos")
+	vida = vida_max
+	_atualizar_rotulo()
+
+func receber_dano(dano: int) -> void:
+	if not vivo:
+		return
+	vida = Combate.aplicar_dano(vida, dano)
+	if vida <= 0:
+		vivo = false
+		tempo_morto = 0.0
+		visible = false
+	_atualizar_rotulo()
+
+func _process(delta: float) -> void:
+	if vivo:
+		return
+	tempo_morto += delta
+	if tempo_morto >= TEMPO_REVIVER:
+		reviver()
+
+func reviver() -> void:
+	vida = vida_max
+	vivo = true
+	visible = true
+	_atualizar_rotulo()
+
+func _atualizar_rotulo() -> void:
+	var rotulo = get_node_or_null("Rotulo")
+	if rotulo != null:
+		rotulo.text = "Alvo %d/%d" % [vida, vida_max]
