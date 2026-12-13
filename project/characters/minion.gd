@@ -4,6 +4,7 @@ extends Node3D
 
 const Combate = preload("res://systems/combate.gd")
 const Pecas = preload("res://systems/pecas.gd")
+const Modelos = preload("res://systems/modelos.gd")
 
 ## Distância em que o minion percebe um inimigo e sai do caminho para atacar.
 const PERCEPCAO := 6.0
@@ -29,6 +30,9 @@ var proximo := 0
 var inimigo = null
 
 var _barra: MeshInstance3D
+var _anim: AnimationPlayer
+
+static var _tintas := {}
 
 func configurar(nova_equipe: String, novo_caminho: Array) -> void:
 	equipe = nova_equipe
@@ -39,10 +43,21 @@ func configurar(nova_equipe: String, novo_caminho: Array) -> void:
 	if equipe == "vermelha":
 		add_to_group("inimigos")
 	var cor := Color(0.25, 0.45, 1.0) if equipe == "azul" else Color(0.9, 0.25, 0.25)
-	Pecas.cilindro(self, 0.25, 0.38, 0.7, cor.darkened(0.2), Vector3(0.0, 0.35, 0.0))
-	Pecas.esfera(self, 0.26, cor, Vector3(0.0, 0.9, 0.0))
-	Pecas.caixa(self, Vector3(0.1, 0.55, 0.1), Color(0.7, 0.7, 0.75), Vector3(0.4, 0.6, -0.15), Vector3(-35.0, 0.0, 0.0))
-	_barra = Pecas.caixa(self, Vector3(0.9, 0.1, 0.1), cor, Vector3(0.0, 1.45, 0.0), Vector3.ZERO, true)
+	Pecas.toro(self, 0.38, 0.5, cor, Vector3(0.0, 0.06, 0.0))
+	var modelo := Modelos.criar(self, "res://assets/minions/Skeleton_Minion.glb", 0.65, Vector3.ZERO, PI)
+	_tingir(modelo, cor)
+	_anim = Modelos.animador(modelo)
+	_barra = Pecas.caixa(self, Vector3(0.9, 0.1, 0.1), cor, Vector3(0.0, 1.75, 0.0), Vector3.ZERO, true)
+
+## Véu com a cor do time por cima do modelo.
+func _tingir(modelo: Node3D, cor: Color) -> void:
+	if not _tintas.has(equipe):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(cor, 0.4)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_tintas[equipe] = m
+	for malha in modelo.find_children("*", "MeshInstance3D", true, false):
+		malha.material_overlay = _tintas[equipe]
 
 func receber_dano(valor: int) -> void:
 	if not vivo:
@@ -77,7 +92,9 @@ func agir(inimigos: Array, aliados: Array, delta: float) -> void:
 		var alcance_total: float = alcance + float(inimigo.raio)
 		if Combate.em_alcance(position, inimigo.position, alcance_total):
 			_olhar(inimigo.position)
+			Modelos.repetir(_anim, "Idle")
 			if recarga <= 0.0:
+				Modelos.uma_vez(_anim, "1H_Melee_Attack_Chop", 1.3)
 				inimigo.receber_dano(dano)
 				recarga = intervalo
 		else:
@@ -90,6 +107,7 @@ func agir(inimigos: Array, aliados: Array, delta: float) -> void:
 
 func _andar(destino: Vector3, delta: float) -> void:
 	_olhar(destino)
+	Modelos.repetir(_anim, "Walking_A")
 	position = position.move_toward(Vector3(destino.x, position.y, destino.z), velocidade * delta)
 
 func _olhar(ponto: Vector3) -> void:

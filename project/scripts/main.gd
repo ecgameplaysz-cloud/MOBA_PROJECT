@@ -7,7 +7,7 @@ const Ondas = preload("res://systems/ondas.gd")
 
 ## Onde o herói do jogador nasce (base azul) e a distância da câmera em relação a ele.
 const PONTO_INICIAL := Vector3(0.0, 0.0, 27.0)
-const DESLOCAMENTO_CAMERA := Vector3(0.0, 12.0, 9.0)
+const DESLOCAMENTO_CAMERA := Vector3(0.0, 10.0, 7.8)
 
 ## Folga de toque ao redor de um inimigo, em metros (além do tamanho dele).
 const FOLGA_TOQUE := 1.5

@@ -4,6 +4,7 @@ const Movimento = preload("res://systems/movimento.gd")
 const Combate = preload("res://systems/combate.gd")
 const HeroisDados = preload("res://systems/herois_dados.gd")
 const ModeloHeroi = preload("res://characters/modelo_heroi.gd")
+const Modelos = preload("res://systems/modelos.gd")
 const Minion = preload("res://characters/minion.gd")
 const Ondas = preload("res://systems/ondas.gd")
 
@@ -36,7 +37,7 @@ func _initialize() -> void:
 	quit(1 if falhas > 0 else 0)
 
 func _testar_scripts() -> void:
-	for caminho in ["res://scripts/main.gd", "res://characters/heroi.gd", "res://characters/alvo.gd", "res://characters/estrutura.gd", "res://characters/modelo_heroi.gd", "res://environments/mapa.gd", "res://interface/hud.gd", "res://systems/movimento.gd", "res://systems/combate.gd", "res://systems/herois_dados.gd", "res://systems/pecas.gd", "res://characters/minion.gd", "res://systems/ondas.gd"]:
+	for caminho in ["res://scripts/main.gd", "res://characters/heroi.gd", "res://characters/alvo.gd", "res://characters/estrutura.gd", "res://characters/modelo_heroi.gd", "res://environments/mapa.gd", "res://interface/hud.gd", "res://systems/movimento.gd", "res://systems/combate.gd", "res://systems/herois_dados.gd", "res://systems/pecas.gd", "res://characters/minion.gd", "res://systems/ondas.gd", "res://systems/modelos.gd"]:
 		var codigo: Script = load(caminho)
 		conferir(codigo != null and codigo.can_instantiate(), "compila " + caminho)
 
@@ -79,9 +80,12 @@ func _testar_dados_e_modelos() -> void:
 				completo = false
 		conferir(completo, "perfil completo de " + id)
 		conferir(HeroisDados.resumo(id).length() > 10, "resumo de " + id)
-		var n: int = _contagem_modelo(id)
-		conferir(n >= 8, "modelo 3D de %s tem peças (%d)" % [id, n])
-		contagens.append(n)
+		var raiz := Node3D.new()
+		var modelo: Node3D = ModeloHeroi.construir(raiz, id, d["cor"])
+		var anim: AnimationPlayer = Modelos.animador(modelo)
+		conferir(anim != null and anim.has_animation("Idle") and anim.has_animation("Running_A") and anim.has_animation(ModeloHeroi.VISUAIS[id]["ataque"]), "modelo 3D animado de " + id)
+		contagens.append(ModeloHeroi.VISUAIS[id]["cena"])
+		raiz.free()
 	conferir(contagens[0] != contagens[1] and contagens[1] != contagens[2] and contagens[0] != contagens[2], "os três modelos são diferentes")
 
 ## O herói é testado fora da árvore da cena (usa posição local), chamando o passo de física à mão.
@@ -227,7 +231,7 @@ func _testar_estrutura() -> void:
 	var torre = cena.instantiate()
 	torre.configurar("torre", "vermelha")
 	torre.position = Vector3(0, 0, -10)
-	conferir(torre.vida == 400 and aprox(torre.raio, 1.2) and torre.get_child_count() > 3, "torre configurada com modelo")
+	conferir(torre.vida == 400 and aprox(torre.raio, 1.2) and torre.get_child_count() > 1, "torre configurada com modelo")
 	conferir(torre.get_node("Rotulo").text == "Torre 400/400", "rótulo da torre")
 	var eventos := []
 	torre.destruida.connect(func(e): eventos.append(e))

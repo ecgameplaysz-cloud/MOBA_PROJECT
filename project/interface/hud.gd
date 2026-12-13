@@ -49,6 +49,11 @@ func _criar_status(raiz: Control) -> void:
 	barra_vida = ProgressBar.new()
 	barra_vida.custom_minimum_size = Vector2(600.0, 44.0)
 	barra_vida.show_percentage = false
+	for par in [["background", Color(0.05, 0.05, 0.07, 0.85)], ["fill", Color(0.25, 0.8, 0.3)]]:
+		var estilo := StyleBoxFlat.new()
+		estilo.bg_color = par[1]
+		estilo.set_corner_radius_all(10)
+		barra_vida.add_theme_stylebox_override(par[0], estilo)
 	barra_vida.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	painel_status.add_child(barra_vida)
 	painel_status.visible = false

@@ -4,6 +4,7 @@ const Movimento = preload("res://systems/movimento.gd")
 const Combate = preload("res://systems/combate.gd")
 const HeroisDados = preload("res://systems/herois_dados.gd")
 const ModeloHeroi = preload("res://characters/modelo_heroi.gd")
+const Modelos = preload("res://systems/modelos.gd")
 
 ## Segundos até o herói reaparecer depois de derrotado.
 const TEMPO_REVIVER := 5.0
@@ -34,6 +35,8 @@ var movendo := false
 var inimigo = null
 var recarga := 0.0
 
+var _anim: AnimationPlayer
+
 func _ready() -> void:
 	alvo = position
 	add_to_group("herois")
@@ -54,7 +57,8 @@ func configurar(id: String) -> void:
 	for filho in modelo.get_children():
 		modelo.remove_child(filho)
 		filho.free()
-	ModeloHeroi.construir(modelo, id, d["cor"])
+	_anim = Modelos.animador(ModeloHeroi.construir(modelo, id, d["cor"]))
+	Modelos.repetir(_anim, "Idle")
 
 func receber_dano(dano: int) -> void:
 	if not vivo:
@@ -109,7 +113,9 @@ func _physics_process(delta: float) -> void:
 			_perseguir_e_atacar(delta)
 			return
 	if not movendo:
+		Modelos.repetir(_anim, "Idle")
 		return
+	Modelos.repetir(_anim, "Running_A")
 	var direcao: Vector3 = alvo - position
 	if direcao.length() > 0.05:
 		rotation.y = lerp_angle(rotation.y, atan2(-direcao.x, -direcao.z), 12.0 * delta)
@@ -127,6 +133,8 @@ func _perseguir_e_atacar(delta: float) -> void:
 		var destino := Vector3(inimigo.position.x, position.y, inimigo.position.z)
 		position = Movimento.proximo_passo(position, destino, velocidade, delta)
 		alvo = position
+		Modelos.repetir(_anim, "Running_A")
 	elif recarga <= 0.0:
+		Modelos.uma_vez(_anim, ModeloHeroi.VISUAIS[id_heroi]["ataque"], 1.5)
 		inimigo.receber_dano(dano_ataque)
 		recarga = intervalo_ataque

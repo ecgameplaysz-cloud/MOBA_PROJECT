@@ -5,16 +5,21 @@ extends Node3D
 
 const EstruturaCena = preload("res://characters/estrutura.tscn")
 const Pecas = preload("res://systems/pecas.gd")
+const Modelos = preload("res://systems/modelos.gd")
+const CHAO := preload("res://environments/chao.gdshader")
+const AGUA := preload("res://environments/agua.gdshader")
+const CENARIO := "res://assets/cenario/%s.gltf"
 
 const LARGURA := 40.0
 const COMPRIMENTO := 72.0
 const LANES_X := [-12.0, 0.0, 12.0]
 const TORRES_Z := [10.0, 22.0]
 const NEXO_Z := 32.0
-const NUM_ARVORES := 50
+const NUM_ARVORES := 90
 
 var estruturas: Array = []
 var construido := false
+var _tom_mata: StandardMaterial3D
 
 func construir() -> void:
 	if construido:
@@ -22,25 +27,58 @@ func construir() -> void:
 	construido = true
 	_terreno()
 	_arvores()
+	_pedras()
+	_bordas()
 	_estruturas()
 
 func _terreno() -> void:
-	# Chão de grama (topo em y = 0)
-	Pecas.caixa(self, Vector3(LARGURA, 0.2, COMPRIMENTO), Color(0.25, 0.45, 0.25), Vector3(0.0, -0.1, 0.0))
-	# Rio no meio do mapa
-	Pecas.caixa(self, Vector3(LARGURA, 0.02, 4.0), Color(0.2, 0.45, 0.8), Vector3(0.0, 0.01, 0.0))
-	# Áreas das bases
-	Pecas.caixa(self, Vector3(20.0, 0.03, 10.0), Color(0.35, 0.5, 0.8), Vector3(0.0, 0.015, 31.0))
-	Pecas.caixa(self, Vector3(20.0, 0.03, 10.0), Color(0.8, 0.35, 0.35), Vector3(0.0, 0.015, -31.0))
-	# As três lanes (caminhos de terra)
-	for lx in LANES_X:
-		Pecas.caixa(self, Vector3(4.0, 0.04, 66.0), Color(0.72, 0.62, 0.4), Vector3(lx, 0.02, 0.0))
-	# Muros nas bordas
-	var muro := Color(0.45, 0.45, 0.5)
-	Pecas.caixa(self, Vector3(LARGURA + 2.0, 1.5, 1.0), muro, Vector3(0.0, 0.75, COMPRIMENTO / 2.0 + 0.5))
-	Pecas.caixa(self, Vector3(LARGURA + 2.0, 1.5, 1.0), muro, Vector3(0.0, 0.75, -COMPRIMENTO / 2.0 - 0.5))
-	Pecas.caixa(self, Vector3(1.0, 1.5, COMPRIMENTO), muro, Vector3(LARGURA / 2.0 + 0.5, 0.75, 0.0))
-	Pecas.caixa(self, Vector3(1.0, 1.5, COMPRIMENTO), muro, Vector3(-LARGURA / 2.0 - 0.5, 0.75, 0.0))
+	# Um só plano: o shader pinta grama, terra das lanes e pedra das bases.
+	var chao := ShaderMaterial.new()
+	chao.shader = CHAO
+	for nome in ["grama", "terra", "pedra"]:
+		chao.set_shader_parameter(nome, load("res://assets/texturas/%s.png" % nome))
+	_plano(Vector2(LARGURA + 24.0, COMPRIMENTO + 24.0), 0.0, chao)
+	var agua := ShaderMaterial.new()
+	agua.shader = AGUA
+	_plano(Vector2(LARGURA, 4.4), 0.04, agua)
+
+func _plano(tamanho: Vector2, y: float, material: Material) -> void:
+	var malha := PlaneMesh.new()
+	malha.size = tamanho
+	var mi := MeshInstance3D.new()
+	mi.mesh = malha
+	mi.material_override = material
+	mi.position.y = y
+	add_child(mi)
+
+func _pedras() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var nomes := ["rock_single_A", "rock_single_C", "rock_single_E"]
+	# Margens do rio e beiradas das lanes
+	for i in 60:
+		var x := rng.randf_range(-LARGURA / 2.0 + 1.0, LARGURA / 2.0 - 1.0)
+		var z := (2.6 if i % 2 == 0 else -2.6) + rng.randf_range(-0.4, 0.4)
+		if LANES_X.any(func(lx): return absf(x - lx) < 2.5):
+			continue
+		Modelos.criar(self, CENARIO % nomes[i % 3], rng.randf_range(1.5, 3.0), Vector3(x, 0.0, z), rng.randf() * TAU)
+
+## Mata fechada e pedras em volta do mapa, no lugar dos muros.
+func _bordas() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 99
+	var pontos: Array = []
+	for coluna in [1.2, 3.6, 6.0]:
+		for z in range(-38, 39, 3):
+			pontos.append(Vector3(-LARGURA / 2.0 - coluna, 0.0, z))
+			pontos.append(Vector3(LARGURA / 2.0 + coluna, 0.0, z))
+	for fila in [1.2, 3.6, 6.0]:
+		for x in range(-19, 20, 3):
+			pontos.append(Vector3(x, 0.0, -COMPRIMENTO / 2.0 - fila))
+	for p in pontos:
+		var nome := "trees_A_medium" if rng.randf() < 0.5 else "trees_B_medium"
+		var desvio := Vector3(rng.randf_range(-0.6, 0.6), 0.0, rng.randf_range(-0.6, 0.6))
+		_escurecer(Modelos.criar(self, CENARIO % nome, rng.randf_range(1.8, 2.5), p + desvio, rng.randf() * TAU))
 
 ## Floresta entre as lanes. A semente fixa faz o mapa ser sempre igual.
 func _arvores() -> void:
@@ -67,9 +105,20 @@ func _lugar_livre(x: float, z: float) -> bool:
 			return false
 	return true
 
+## Escurece o verde das árvores para combinar com o chão.
+func _escurecer(no: Node3D) -> void:
+	if _tom_mata == null:
+		_tom_mata = StandardMaterial3D.new()
+		_tom_mata.blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+		_tom_mata.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_tom_mata.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_tom_mata.albedo_color = Color(0.72, 0.68, 0.5)
+	for malha in no.find_children("*", "MeshInstance3D", true, false):
+		malha.material_overlay = _tom_mata
+
 func _arvore(pos: Vector3, escala: float) -> void:
-	Pecas.cilindro(self, 0.22, 0.28, 1.2 * escala, Color(0.4, 0.27, 0.15), pos + Vector3(0.0, 0.6 * escala, 0.0))
-	Pecas.cilindro(self, 0.0, 1.0 * escala, 2.2 * escala, Color(0.12, 0.4, 0.15), pos + Vector3(0.0, 2.3 * escala, 0.0))
+	var nome := "tree_single_A" if int(absf(pos.x * 7.0)) % 2 == 0 else "tree_single_B"
+	_escurecer(Modelos.criar(self, CENARIO % nome, escala * 2.0, pos, pos.z))
 
 func _estruturas() -> void:
 	for lx in LANES_X:

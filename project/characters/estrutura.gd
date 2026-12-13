@@ -7,6 +7,7 @@ signal destruida(estrutura)
 
 const Combate = preload("res://systems/combate.gd")
 const Pecas = preload("res://systems/pecas.gd")
+const Modelos = preload("res://systems/modelos.gd")
 
 var tipo := "torre"
 var equipe := "vermelha"
@@ -54,23 +55,19 @@ func _construir_modelo() -> void:
 	for filho in get_children():
 		remove_child(filho)
 		filho.free()
-	var cor := Color(0.25, 0.45, 1.0) if equipe == "azul" else Color(0.9, 0.25, 0.25)
-	var pedra := Color(0.6, 0.6, 0.65)
+	var sufixo := "blue" if equipe == "azul" else "red"
 	if tipo == "nexo":
-		Pecas.caixa(self, Vector3(4.0, 1.0, 4.0), pedra, Vector3(0.0, 0.5, 0.0))
-		Pecas.cilindro(self, 0.0, 1.4, 2.6, cor, Vector3(0.0, 2.3, 0.0), Vector3.ZERO, true)
-		Pecas.esfera(self, 0.5, Color(1.0, 1.0, 1.0), Vector3(0.0, 4.0, 0.0), true)
+		Modelos.criar(self, "res://assets/cenario/building_castle_%s.gltf" % sufixo, 2.1)
 	else:
-		Pecas.cilindro(self, 1.2, 1.2, 1.0, pedra.darkened(0.2), Vector3(0.0, 0.5, 0.0))
-		Pecas.cilindro(self, 0.7, 0.9, 2.2, pedra, Vector3(0.0, 2.1, 0.0))
-		Pecas.esfera(self, 0.7, cor, Vector3(0.0, 3.5, 0.0), true)
+		Modelos.criar(self, "res://assets/cenario/building_tower_A_%s.gltf" % sufixo, 2.1)
 	var rotulo := Label3D.new()
 	rotulo.name = "Rotulo"
 	rotulo.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	rotulo.no_depth_test = true
-	rotulo.pixel_size = 0.01
+	rotulo.pixel_size = 0.005
 	rotulo.font_size = 64
-	rotulo.position = Vector3(0.0, altura + 0.8, 0.0)
+	rotulo.outline_size = 16
+	rotulo.position = Vector3(0.0, altura + 1.6, 0.0)
 	add_child(rotulo)
 
 func receber_dano(valor: int) -> void:
