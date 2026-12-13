@@ -8,6 +8,7 @@ const Modelos = preload("res://systems/modelos.gd")
 const Minion = preload("res://characters/minion.gd")
 const Ondas = preload("res://systems/ondas.gd")
 const Guardiao = preload("res://characters/guardiao.gd")
+const Graficos = preload("res://systems/graficos.gd")
 
 var falhas := 0
 
@@ -35,13 +36,14 @@ func _initialize() -> void:
 	_testar_mapa()
 	_testar_hud()
 	_testar_guardiao()
+	_testar_graficos()
 	_testar_assets()
 	conferir(bool(ProjectSettings.get_setting("rendering/textures/vram_compression/import_etc2_astc", false)), "compressão Android ativa")
 	print("RESULTADO: %d falha(s)" % falhas)
 	quit(1 if falhas > 0 else 0)
 
 func _testar_scripts() -> void:
-	for caminho in ["res://scripts/main.gd", "res://characters/heroi.gd", "res://characters/alvo.gd", "res://characters/estrutura.gd", "res://characters/modelo_heroi.gd", "res://environments/mapa.gd", "res://interface/hud.gd", "res://interface/joystick.gd", "res://systems/movimento.gd", "res://systems/combate.gd", "res://systems/herois_dados.gd", "res://systems/pecas.gd", "res://characters/minion.gd", "res://systems/ondas.gd", "res://systems/modelos.gd", "res://systems/instancias.gd", "res://systems/efeitos.gd", "res://characters/guardiao.gd", "res://environments/cristal.gd"]:
+	for caminho in ["res://scripts/main.gd", "res://characters/heroi.gd", "res://characters/alvo.gd", "res://characters/estrutura.gd", "res://characters/modelo_heroi.gd", "res://environments/mapa.gd", "res://environments/loading_screen.gd", "res://interface/hud.gd", "res://interface/joystick.gd", "res://systems/movimento.gd", "res://systems/combate.gd", "res://systems/herois_dados.gd", "res://systems/pecas.gd", "res://systems/graficos.gd", "res://characters/minion.gd", "res://systems/ondas.gd", "res://systems/modelos.gd", "res://systems/instancias.gd", "res://systems/efeitos.gd", "res://characters/guardiao.gd", "res://environments/cristal.gd"]:
 		var codigo: Script = load(caminho)
 		conferir(codigo != null and codigo.can_instantiate(), "compila " + caminho)
 
@@ -63,6 +65,8 @@ func _testar_combate() -> void:
 	conferir(Combate.aplicar_dano(100, 30) == 70, "dano reduz a vida")
 	conferir(Combate.aplicar_dano(10, 30) == 0, "vida não fica negativa")
 	conferir(Combate.aplicar_dano(50, -20) == 50, "dano negativo é ignorado")
+	conferir(Combate.dano_com_defesa(100, 0.0) == 100, "defesa zero preserva o dano")
+	conferir(Combate.dano_com_defesa(100, 100.0) == 50, "defesa reduz dano recebido")
 	conferir(aprox(Combate.distancia_plana(Vector3(0, 5, 0), Vector3(3, 0, 4)), 5.0), "distância no chão ignora a altura")
 	conferir(Combate.em_alcance(Vector3.ZERO, Vector3(2, 0, 0), 2.0), "alvo no limite está ao alcance")
 	conferir(not Combate.em_alcance(Vector3.ZERO, Vector3(2.5, 0, 0), 2.0), "alvo longe está fora do alcance")
@@ -79,7 +83,7 @@ func _testar_dados_e_modelos() -> void:
 	for id in HeroisDados.ORDEM:
 		var d: Dictionary = HeroisDados.obter(id)
 		var completo := true
-		for chave in ["nome", "vida", "velocidade", "dano", "alcance", "intervalo", "cor", "descricao"]:
+		for chave in ["nome", "vida", "mana", "defesa_fisica", "defesa_magica", "regeneracao_mana", "velocidade", "dano", "tipo_dano", "alcance", "intervalo", "cor", "descricao"]:
 			if not d.has(chave):
 				completo = false
 		conferir(d.has("habilidade") and d["habilidade"].has("nome") and d["habilidade"].has("tempo_recarga"), "habilidade configurada em " + id)
@@ -102,7 +106,12 @@ func _testar_heroi() -> void:
 	var heroi = cena.instantiate()
 	heroi.configurar("guerreiro")
 	conferir(heroi.nome == "Guerreiro" and heroi.vida == 700 and heroi.vida_max == 700, "guerreiro configurado")
+	conferir(heroi.mana == heroi.mana_max and heroi.defesa_fisica > heroi.defesa_magica, "guerreiro tem mana e defesa própria")
 	conferir(aprox(heroi.velocidade, 5.5) and heroi.dano_ataque == 35, "guerreiro tem os números certos")
+	heroi.receber_dano(100)
+	conferir(heroi.vida == 700 - Combate.dano_com_defesa(100, heroi.defesa_fisica), "defesa física mitiga dano recebido")
+	heroi.ganhar_experiencia(100)
+	conferir(heroi.nivel == 2 and heroi.vida_max == 735 and heroi.dano_ataque == 39, "experiência evolui atributos no nível")
 	conferir(heroi.get_node("Modelo").get_child_count() == _contagem_modelo("guerreiro"), "guerreiro tem modelo 3D")
 	heroi.configurar("mago")
 	conferir(heroi.nome == "Mago" and heroi.vida == 400, "reconfigurar vira mago")
@@ -126,7 +135,7 @@ func _testar_heroi() -> void:
 	heroi.ponto_inicial = Vector3(0, 0, 27)
 	heroi.position = Vector3(5, 0, 5)
 	heroi.receber_dano(100)
-	conferir(heroi.vida == 600 and heroi.vivo, "herói perde vida")
+	conferir(heroi.vida == 700 - Combate.dano_com_defesa(100, heroi.defesa_fisica) and heroi.vivo, "herói perde vida após mitigação")
 	heroi.receber_dano(1000)
 	conferir(heroi.vida == 0 and not heroi.vivo and not heroi.visible, "herói morre e some")
 	heroi._physics_process(2.0)
@@ -167,6 +176,7 @@ func _testar_ataque() -> void:
 	var heroi = cena_heroi.instantiate()
 	var alvo = cena_alvo.instantiate()
 	heroi.configurar("guerreiro")
+	alvo.recompensa_experiencia = 25
 	heroi.position = Vector3.ZERO
 	alvo.position = Vector3(1.5, 0, 0)
 	heroi.atacar(alvo)
@@ -180,6 +190,7 @@ func _testar_ataque() -> void:
 	conferir(aprox(heroi.position.x, 0.0), "herói não anda quando já está ao alcance")
 	heroi._physics_process(heroi.intervalo_ataque)
 	conferir(alvo.vida == 0 and not alvo.vivo, "herói derrota o alvo")
+	conferir(heroi.experiencia == 25, "herói recebe experiência por eliminar o alvo")
 	heroi._physics_process(heroi.intervalo_ataque)
 	conferir(heroi.inimigo == null, "herói solta o alvo derrotado")
 	heroi.atacar(alvo)
@@ -240,9 +251,11 @@ func _testar_habilidade() -> void:
 	heroi.configurar("mago")
 	heroi.position = Vector3.ZERO
 	alvo.position = Vector3(3, 0, 0)
+	var mana_inicial: float = heroi.mana
 	var dano := int(heroi.obter_habilidade()["dano"])
 	conferir(heroi.usar_habilidade([alvo]), "habilidade ativa é usada")
 	conferir(alvo.vida == alvo.vida_max - dano, "habilidade causa seu dano")
+	conferir(heroi.mana == mana_inicial - float(heroi.obter_habilidade()["custo_mana"]), "habilidade consome mana")
 	conferir(not heroi.habilidade_disponivel(), "habilidade entra em recarga")
 	conferir(not heroi.usar_habilidade(), "habilidade não é usada durante a recarga")
 	heroi.recarga_habilidade = 0.0
@@ -269,21 +282,23 @@ func _testar_estrutura() -> void:
 	heroi.configurar("guerreiro")
 	heroi.position = Vector3(0, 0, -5)
 	torre.atacar_inimigos([heroi], 0.1)
-	conferir(heroi.vida == heroi.vida_max - torre.dano, "torre ataca herói ao alcance")
+	var dano_torre := Combate.dano_com_defesa(torre.dano, heroi.defesa_fisica)
+	conferir(heroi.vida == heroi.vida_max - dano_torre, "torre ataca herói ao alcance")
 	torre.atacar_inimigos([heroi], 0.1)
-	conferir(heroi.vida == heroi.vida_max - torre.dano, "torre espera o intervalo")
+	conferir(heroi.vida == heroi.vida_max - dano_torre, "torre espera o intervalo")
 	torre.atacar_inimigos([heroi], torre.intervalo)
-	conferir(heroi.vida == heroi.vida_max - 2 * torre.dano, "torre ataca de novo depois do intervalo")
+	conferir(heroi.vida == heroi.vida_max - 2 * dano_torre, "torre ataca de novo depois do intervalo")
 	heroi.position = Vector3(0, 0, 20)
 	torre.atacar_inimigos([heroi], torre.intervalo)
-	conferir(heroi.vida == heroi.vida_max - 2 * torre.dano, "torre não ataca herói fora do alcance")
+	conferir(heroi.vida == heroi.vida_max - 2 * dano_torre, "torre não ataca herói fora do alcance")
 	heroi.position = Vector3(0, 0, -5)
 	heroi.receber_dano(10000)
 	torre.atacar_inimigos([heroi], torre.intervalo)
 	conferir(not heroi.vivo and heroi.vida == 0, "torre ignora herói derrotado")
 
 	torre.receber_dano(100)
-	conferir(torre.vida == 300 and torre.get_node("Rotulo").text == "Torre 300/400", "torre perde vida")
+	var vida_apos_dano := 400 - Combate.dano_com_defesa(100, torre.defesa_fisica)
+	conferir(torre.vida == vida_apos_dano and torre.get_node("Rotulo").text == "Torre %d/400" % vida_apos_dano, "torre perde vida")
 	torre.receber_dano(1000)
 	conferir(not torre.vivo and not torre.visible and eventos.size() == 1, "torre destruída emite o sinal uma vez")
 	torre.receber_dano(10)
@@ -314,9 +329,9 @@ func _testar_minion() -> void:
 	conferir(aprox(a.position.z, -a.velocidade), "minion segue o caminho")
 	var v = _minion("vermelha", Vector3(0, 0, -4))
 	a.agir([v], [], 0.1)
-	conferir(v.vida == v.vida_max - a.dano, "minion ataca inimigo ao alcance")
+	conferir(v.vida == v.vida_max - Combate.dano_com_defesa(a.dano, v.defesa_fisica), "minion ataca inimigo ao alcance")
 	a.agir([v], [], 0.1)
-	conferir(v.vida == v.vida_max - a.dano, "minion espera o intervalo")
+	conferir(v.vida == v.vida_max - Combate.dano_com_defesa(a.dano, v.defesa_fisica), "minion espera o intervalo")
 	v.receber_dano(1000)
 	a.agir([v], [], 1.0)
 	conferir(not v.vivo and a.position.z < -a.velocidade - 1.0, "minion volta ao caminho depois do combate")
@@ -329,17 +344,20 @@ func _testar_minion() -> void:
 
 	var torre = load("res://characters/estrutura.tscn").instantiate()
 	torre.configurar("torre", "azul")
+	torre.position = Vector3(1, 0, 0)
 	var heroi = load("res://characters/heroi.tscn").instantiate()
 	heroi.configurar("guerreiro")
 	heroi.position = Vector3(1, 0, 0)
 	var alvo = _minion("vermelha", Vector3(5, 0, 0))
+	var seletor = _minion("azul", Vector3.ZERO)
+	conferir(seletor.escolher_inimigo([torre, alvo]) == alvo, "minions priorizam unidades a torres")
 	torre.atacar_inimigos([heroi, alvo], 0.1)
-	conferir(alvo.vida == alvo.vida_max - torre.dano and heroi.vida == heroi.vida_max, "torre prioriza minion antes do herói")
+	conferir(alvo.vida == alvo.vida_max - Combate.dano_com_defesa(torre.dano, alvo.defesa_fisica) and heroi.vida == heroi.vida_max, "torre prioriza minion antes do herói")
 	var cacador = _minion("vermelha", Vector3(2.0, 0, 0))
 	cacador.agir([heroi], [], 0.1)
-	conferir(heroi.vida == heroi.vida_max - cacador.dano, "minion ataca o herói")
+	conferir(heroi.vida == heroi.vida_max - Combate.dano_com_defesa(cacador.dano, heroi.defesa_fisica), "minion ataca o herói")
 	cacador.free()
-	for no in [a, v, longe, junto, torre, heroi, alvo]:
+	for no in [a, v, longe, junto, torre, heroi, alvo, seletor]:
 		no.free()
 
 func _testar_ondas() -> void:
@@ -368,6 +386,9 @@ func _testar_ondas() -> void:
 func _testar_cena_principal() -> void:
 	var cena: PackedScene = load("res://environments/main.tscn")
 	conferir(cena != null, "cena principal carrega")
+	conferir(ProjectSettings.get_setting("application/run/main_scene") == "res://environments/loading_screen.tscn", "tela de carregamento é a cena inicial")
+	var loading: PackedScene = load("res://environments/loading_screen.tscn")
+	conferir(loading != null, "tela de carregamento carrega")
 	if cena == null:
 		return
 	var no := cena.instantiate()
@@ -420,6 +441,7 @@ func _testar_hud() -> void:
 	hud.construir()
 	conferir(hud.painel_selecao.find_children("*", "Button", true, false).size() == 3, "tela de escolha tem 3 botões")
 	conferir(hud.painel_controles != null and hud.joystick != null and hud.botao_habilidade != null, "HUD mobile tem joystick e habilidade")
+	conferir(aprox(hud.joystick.anchor_top, 1.0) and hud.joystick.position.y < 0.0, "joystick fica ancorado ao rodapé")
 	var escolhidos := []
 	hud.heroi_escolhido.connect(func(id): escolhidos.append(id))
 	hud._ao_escolher("mago")
@@ -428,8 +450,13 @@ func _testar_hud() -> void:
 	conferir(hud.painel_controles.visible and hud.rotulo_habilidade.text == "Orbe Solar", "controles mostram a habilidade do herói")
 	hud.atualizar_habilidade(5.0, "Orbe Solar")
 	conferir(hud.botao_habilidade.disabled and hud.botao_habilidade.text == "Habilidade 5.0s", "HUD mostra recarga da habilidade")
+	hud.atualizar_habilidade(0.0, "Orbe Solar", false)
+	conferir(hud.botao_habilidade.disabled and hud.botao_habilidade.text == "Sem mana", "HUD bloqueia habilidade sem mana")
 	hud.atualizar_vida("Mago", 150, 400, true)
 	conferir(aprox(hud.barra_vida.max_value, 400.0) and aprox(hud.barra_vida.value, 150.0), "barra de vida acompanha o herói")
+	hud.atualizar_recursos(120.0, 500, 3, 40, 300)
+	conferir(aprox(hud.barra_mana.value, 120.0) and hud.rotulo_nivel.text == "Nível 3" and aprox(hud.barra_experiencia.value, 40.0), "HUD mostra mana, nível e experiência")
+	conferir(hud.seletor_grafico.item_count == 3, "HUD oferece três perfis gráficos")
 	hud.atualizar_vida("Mago", 0, 400, false)
 	conferir(hud.rotulo_nome.text == "Mago (derrotado)", "nome mostra herói derrotado")
 	hud.mostrar_mensagem("VITÓRIA!")
@@ -448,7 +475,7 @@ func _testar_guardiao() -> void:
 	conferir(heroi.vida == heroi.vida_max, "guardião não ataca quem não bateu nele")
 	g.receber_dano(50)
 	g.agir([heroi], 0.1)
-	conferir(heroi.vida == heroi.vida_max - g.dano, "guardião revida")
+	conferir(heroi.vida == heroi.vida_max - Combate.dano_com_defesa(g.dano, heroi.defesa_fisica), "guardião revida")
 	heroi.position = Vector3(0, 0, 27)
 	g.agir([heroi], 0.1)
 	conferir(not g.irritado and g.vida == g.vida_max, "guardião desiste e se cura quando o herói foge")
@@ -458,6 +485,12 @@ func _testar_guardiao() -> void:
 	conferir(g.vivo and g.vida == g.vida_max and g.visible, "guardião reaparece")
 	g.free()
 	heroi.free()
+
+func _testar_graficos() -> void:
+	conferir(Graficos.PERFIL_PADRAO == "Médio", "perfil gráfico padrão é Médio")
+	conferir(Graficos.PERFIS.size() == 3 and Graficos.PERFIS.has("Baixo") and Graficos.PERFIS.has("Alto"), "perfis gráficos Baixo, Médio e Alto")
+	conferir(not Graficos.PERFIS["Baixo"]["sombras"] and Graficos.PERFIS["Baixo"]["escala"] < 1.0, "perfil Baixo reduz sombras e escala 3D")
+	conferir(Graficos.PERFIS["Alto"]["sombras"] and Graficos.PERFIS["Alto"]["escala"] > 1.0, "perfil Alto prioriza qualidade visual")
 
 ## Todo arquivo do inventário existe, e os modelos carregam com as animações usadas.
 func _testar_assets() -> void:

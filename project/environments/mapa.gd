@@ -22,11 +22,35 @@ const LANES_X := [-12.0, 0.0, 12.0]
 const TORRES_Z := [10.0, 22.0]
 const NEXO_Z := 32.0
 const NUM_ARVORES := 90
+const INTERVALO_IA := 0.1
 
 var estruturas: Array = []
 var construido := false
+var ia_ativa := false
+var _tempo_ia := 0.0
 var total_instancias := 0
 var _instancias := Instancias.new()
+
+func iniciar_ia() -> void:
+	ia_ativa = true
+	_tempo_ia = 0.0
+
+func _physics_process(delta: float) -> void:
+	if not ia_ativa:
+		return
+	_tempo_ia += delta
+	if _tempo_ia < INTERVALO_IA:
+		return
+	var delta_ia := _tempo_ia
+	_tempo_ia = 0.0
+	var azuis := get_tree().get_nodes_in_group("time_azul")
+	var vermelhos := get_tree().get_nodes_in_group("time_vermelha")
+	for estrutura in estruturas:
+		var alvos: Array = vermelhos if estrutura.equipe == "azul" else azuis
+		estrutura.atacar_inimigos(alvos, delta_ia)
+	var herois := get_tree().get_nodes_in_group("herois")
+	for guardiao in get_tree().get_nodes_in_group("monstros"):
+		guardiao.agir(herois, delta_ia)
 
 func construir() -> void:
 	if construido:

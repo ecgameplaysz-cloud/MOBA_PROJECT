@@ -11,6 +11,7 @@ const TEMPO_REVIVER := 3.0
 var vida: int = 100
 var vivo := true
 var tempo_morto := 0.0
+var recompensa_experiencia := 0
 
 ## Tamanho do alvo, usado pelo herói para calcular alcance e toque.
 var raio := 0.6
@@ -26,7 +27,7 @@ func _ready() -> void:
 	vida = vida_max
 	_atualizar_rotulo()
 
-func receber_dano(dano: int) -> void:
+func receber_dano(dano: int, _tipo: String = "fisico") -> void:
 	if not vivo:
 		return
 	vida = Combate.aplicar_dano(vida, dano)

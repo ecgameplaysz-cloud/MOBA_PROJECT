@@ -4,6 +4,7 @@ const Movimento = preload("res://systems/movimento.gd")
 const Combate = preload("res://systems/combate.gd")
 const HeroisDados = preload("res://systems/herois_dados.gd")
 const Ondas = preload("res://systems/ondas.gd")
+const Graficos = preload("res://systems/graficos.gd")
 
 ## Onde o herói do jogador nasce (base azul) e a distância da câmera em relação a ele.
 ## Ao lado do nexo, para o castelo não tampar o herói no começo.
@@ -23,19 +24,25 @@ var jogo_ativo := false
 var fim := false
 var ondas: Node3D
 var direcao_joystick := Vector2.ZERO
+var _tempo_hud := 0.0
+var _perfil_grafico := "Médio"
 
 func _ready() -> void:
 	mapa.construir()
+	_perfil_grafico = Graficos.carregar_perfil()
+	Graficos.aplicar(self, _perfil_grafico)
 	for estrutura in mapa.estruturas:
 		estrutura.destruida.connect(_ao_destruir_estrutura)
 	ondas = Ondas.new()
 	ondas.name = "Minions"
 	add_child(ondas)
 	hud.construir()
-	hud.definir_versao("MOBA_PROJECT %s - toque no chão: mover | toque no inimigo: atacar" % ProjectSettings.get_setting("application/config/version"))
+	hud.definir_perfil_grafico(_perfil_grafico)
+	hud.definir_versao("BRAVAK %s - toque no chão: mover | toque no inimigo: atacar" % ProjectSettings.get_setting("application/config/version"))
 	hud.heroi_escolhido.connect(_iniciar)
 	hud.joystick_movimento.connect(_ao_movimento_joystick)
 	hud.habilidade_usada.connect(_ao_usar_habilidade)
+	hud.perfil_grafico_solicitado.connect(_ao_definir_perfil_grafico)
 	heroi.ponto_inicial = PONTO_INICIAL
 	heroi.position = PONTO_INICIAL
 	heroi.visible = false
@@ -48,6 +55,12 @@ func _iniciar(id: String) -> void:
 	camera.position = heroi.position + DESLOCAMENTO_CAMERA
 	jogo_ativo = true
 	ondas.iniciar()
+	mapa.iniciar_ia()
+
+func _ao_definir_perfil_grafico(perfil: String) -> void:
+	_perfil_grafico = perfil
+	Graficos.salvar_perfil(perfil)
+	Graficos.aplicar(self, perfil)
 
 func _ao_destruir_estrutura(estrutura) -> void:
 	if estrutura.tipo != "nexo":
@@ -122,7 +135,11 @@ func _process(delta: float) -> void:
 		return
 	var desejada: Vector3 = heroi.position + DESLOCAMENTO_CAMERA
 	camera.position = camera.position.lerp(desejada, minf(1.0, 8.0 * delta))
-	hud.atualizar_vida(heroi.nome, heroi.vida, heroi.vida_max, heroi.vivo)
-	hud.atualizar_habilidade(heroi.recarga_habilidade, heroi.obter_habilidade().get("nome", ""))
+	_tempo_hud += delta
+	if _tempo_hud >= 0.1:
+		_tempo_hud = 0.0
+		hud.atualizar_vida(heroi.nome, heroi.vida, heroi.vida_max, heroi.vivo)
+		hud.atualizar_recursos(heroi.mana, heroi.mana_max, heroi.nivel, heroi.experiencia, heroi.experiencia_proximo_nivel)
+		hud.atualizar_habilidade(heroi.recarga_habilidade, heroi.obter_habilidade().get("nome", ""), heroi.habilidade_disponivel())
 	if marcador.visible and not heroi.movendo:
 		marcador.visible = false

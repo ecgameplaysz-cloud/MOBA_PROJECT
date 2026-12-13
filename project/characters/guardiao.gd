@@ -14,6 +14,9 @@ const VELOCIDADE := 3.5
 
 var vida_max: int = 300
 var vida: int = 300
+var defesa_fisica := 15.0
+var defesa_magica := 5.0
+var recompensa_experiencia := 75
 var vivo := true
 var irritado := false
 var raio := 0.9
@@ -51,10 +54,11 @@ func configurar(posicao: Vector3) -> void:
 func _ready() -> void:
 	Modelos.repetir(_anim, "Idle")
 
-func receber_dano(valor: int) -> void:
+func receber_dano(valor: int, tipo: String = "fisico") -> void:
 	if not vivo:
 		return
-	vida = Combate.aplicar_dano(vida, valor)
+	var defesa := defesa_magica if tipo == "magico" else defesa_fisica
+	vida = Combate.aplicar_dano(vida, Combate.dano_com_defesa(valor, defesa))
 	irritado = true
 	_atualizar_rotulo()
 	if vida <= 0:
@@ -113,9 +117,6 @@ func _olhar(ponto: Vector3) -> void:
 	var d: Vector3 = ponto - position
 	if Vector2(d.x, d.z).length() > 0.05:
 		rotation.y = atan2(-d.x, -d.z)
-
-func _physics_process(delta: float) -> void:
-	agir(get_tree().get_nodes_in_group("herois"), delta)
 
 func _atualizar_rotulo() -> void:
 	_rotulo.text = "Guardião %d/%d" % [vida, vida_max]

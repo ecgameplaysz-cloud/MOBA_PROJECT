@@ -15,6 +15,9 @@ var tipo := "torre"
 var equipe := "vermelha"
 var vida_max: int = 400
 var vida: int = 400
+var defesa_fisica := 20.0
+var defesa_magica := 10.0
+var recompensa_experiencia := 100
 var vivo := true
 
 ## Tamanho, usado pelo herói para calcular alcance e toque.
@@ -77,10 +80,11 @@ func _construir_modelo() -> void:
 	rotulo.position = Vector3(0.0, altura + 1.6, 0.0)
 	add_child(rotulo)
 
-func receber_dano(valor: int) -> void:
+func receber_dano(valor: int, tipo: String = "fisico") -> void:
 	if not vivo:
 		return
-	vida = Combate.aplicar_dano(vida, valor)
+	var defesa := defesa_magica if tipo == "magico" else defesa_fisica
+	vida = Combate.aplicar_dano(vida, Combate.dano_com_defesa(valor, defesa))
 	_atualizar_rotulo()
 	if vida <= 0:
 		vivo = false
@@ -113,10 +117,6 @@ func atacar_inimigos(candidatos: Array, delta: float) -> void:
 		Efeitos.projetil(get_parent(), position + Vector3(0.0, altura * 0.85, 0.0), melhor.position + Vector3(0.0, 0.8, 0.0), "energia", _cor_energia())
 		melhor.receber_dano(dano)
 		recarga = intervalo
-
-func _process(delta: float) -> void:
-	var rival := "vermelha" if equipe == "azul" else "azul"
-	atacar_inimigos(get_tree().get_nodes_in_group("time_" + rival), delta)
 
 func _cor_energia() -> Color:
 	return Color(0.3, 0.7, 1.0) if equipe == "azul" else Color(1.0, 0.3, 0.25)

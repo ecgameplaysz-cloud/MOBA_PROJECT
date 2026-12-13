@@ -1,5 +1,13 @@
 # Mudanças
 
+## 0.9.0
+- Marca e tela de carregamento BRAVAK com carregamento assíncrono e transição; aguarda a arte oficial em `project/assets/interface/bravak_loading.png`.
+- Perfis gráficos Baixo/Médio/Alto, com Médio como padrão e preferências salvas localmente.
+- Atributos de mana e defesa, dano físico/mágico, consumo/regeneração de mana e experiência com evolução real de atributos.
+- IA de minions, torres e guardiões atualizada em ciclos de 100 ms; minions priorizam unidades e estruturas por tipo.
+- HUD apresenta mana, nível, experiência e configurações gráficas; joystick ancorado ao rodapé.
+- Flecha de efeito pré-carregada para evitar carregar o recurso a cada disparo.
+
 ## 0.8.0
 - Controles mobile preparados na HUD: joystick virtual e botão de habilidade.
 - Estrutura de habilidade ativa incluída nos três perfis de herói.

@@ -3,7 +3,7 @@ extends RefCounted
 ## Efeitos mágicos originais (só recursos nativos do Godot). São apenas visuais:
 ## o dano continua imediato, como antes.
 
-const FLECHA := "res://assets/efeitos/arrow.gltf"
+const FLECHA: PackedScene = preload("res://assets/efeitos/arrow.gltf")
 ## Limite de efeitos vivos ao mesmo tempo, para não pesar no celular.
 const MAXIMO := 24
 
@@ -71,7 +71,7 @@ static func projetil(pai: Node, de: Vector3, ate: Vector3, tipo: String, cor: Co
 	var raiz := Node3D.new()
 	raiz.position = de
 	if tipo == "flecha":
-		var flecha: Node3D = load(FLECHA).instantiate()
+		var flecha: Node3D = FLECHA.instantiate()
 		flecha.scale = Vector3.ONE * 1.4
 		raiz.add_child(flecha)
 		# A flecha do pacote aponta para +Y.

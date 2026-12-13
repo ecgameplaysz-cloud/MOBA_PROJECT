@@ -16,6 +16,9 @@ var equipe := "azul"
 var eh_minion := true
 var vida_max: int = 120
 var vida: int = 120
+var defesa_fisica := 8.0
+var defesa_magica := 0.0
+var recompensa_experiencia := 20
 var vivo := true
 var raio := 0.4
 var altura := 1.2
@@ -66,10 +69,11 @@ func _tingir(modelo: Node3D, cor: Color) -> void:
 				_tintas[chave] = m
 			malha.set_surface_override_material(i, _tintas[chave])
 
-func receber_dano(valor: int) -> void:
+func receber_dano(valor: int, tipo: String = "fisico") -> void:
 	if not vivo:
 		return
-	vida = Combate.aplicar_dano(vida, valor)
+	var defesa := defesa_magica if tipo == "magico" else defesa_fisica
+	vida = Combate.aplicar_dano(vida, Combate.dano_com_defesa(valor, defesa))
 	_barra.scale.x = maxf(0.01, float(vida) / float(vida_max))
 	if vida <= 0:
 		vivo = false
@@ -83,12 +87,21 @@ func receber_dano(valor: int) -> void:
 func escolher_inimigo(candidatos: Array):
 	var melhor = null
 	var menor: float = PERCEPCAO
+	var prioridade_melhor := 99
 	for c in candidatos:
 		if not c.vivo:
 			continue
 		var d: float = Combate.distancia_plana(position, c.position) - float(c.raio)
-		if d <= menor:
+		var prioridade := 1
+		if "eh_minion" in c and c.eh_minion:
+			prioridade = 0
+		elif "tipo" in c and c.tipo == "torre":
+			prioridade = 2
+		elif "tipo" in c and c.tipo == "nexo":
+			prioridade = 3
+		if d <= PERCEPCAO and (prioridade < prioridade_melhor or (prioridade == prioridade_melhor and d < menor)):
 			menor = d
+			prioridade_melhor = prioridade
 			melhor = c
 	return melhor
 
@@ -135,7 +148,3 @@ func _separar(aliados: Array) -> void:
 		if dist < ESPACO:
 			var direcao: Vector3 = d / dist if dist > 0.001 else Vector3(1.0, 0.0, 0.0)
 			position += direcao * (ESPACO - dist) * 0.5
-
-func _physics_process(delta: float) -> void:
-	var rival := "vermelha" if equipe == "azul" else "azul"
-	agir(get_tree().get_nodes_in_group("time_" + rival), get_tree().get_nodes_in_group("minions").filter(func(m): return m.equipe == equipe), delta)

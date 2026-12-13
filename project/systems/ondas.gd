@@ -9,16 +9,19 @@ const PRIMEIRA_ONDA := 3.0
 const POR_ONDA := 3
 ## Limite de minions vivos por time, para não pesar no celular.
 const MAXIMO_POR_TIME := 18
+const INTERVALO_IA := 0.1
 const LANES_X := [-12.0, 0.0, 12.0]
 ## Os minions andam na beirada da lane, para não atravessar as torres (que ficam no meio).
 const DESVIO := 1.6
 
 var ativo := false
 var tempo := 0.0
+var _tempo_ia := 0.0
 
 func iniciar() -> void:
 	ativo = true
 	tempo = INTERVALO - PRIMEIRA_ONDA
+	_tempo_ia = 0.0
 
 func parar() -> void:
 	ativo = false
@@ -66,3 +69,16 @@ func _physics_process(delta: float) -> void:
 	if tempo >= INTERVALO:
 		tempo -= INTERVALO
 		criar_onda()
+	_tempo_ia += delta
+	if _tempo_ia < INTERVALO_IA:
+		return
+	var delta_ia := _tempo_ia
+	_tempo_ia = 0.0
+	var por_time := {"azul": [], "vermelha": []}
+	for minion in get_children():
+		if minion.vivo:
+			por_time[minion.equipe].append(minion)
+	for minion in por_time["azul"]:
+		minion.agir(por_time["vermelha"], por_time["azul"], delta_ia)
+	for minion in por_time["vermelha"]:
+		minion.agir(por_time["azul"], por_time["vermelha"], delta_ia)
