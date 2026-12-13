@@ -1,5 +1,22 @@
 # Mudanças
 
+## 0.7.0
+- Guardião da selva (monstro neutro) com animações de andar, atacar e morrer.
+- Efeitos mágicos: flecha, bola de fogo, tiro das torres, impactos e explosões.
+- Animação de morte para heróis e minions.
+- Arbustos, grama, flores, plantas no rio, montanhas, pinheiros e árvores secas no lado vermelho, bandeiras e cristais.
+- Menos chamadas de desenho (677 para 353 na medição).
+- Herói não nasce mais escondido atrás do castelo.
+- Inventário, catálogo, licenças e script de download dos assets.
+
+## 0.6.0
+- Heróis 3D animados (parado, correndo, atacando) no lugar dos blocos.
+- Minions e boneco de treino viraram esqueletos animados, com a cor do time.
+- Torres, nexos, árvores e pedras em 3D; mata fechada em volta do mapa no lugar dos muros.
+- Chão com textura de grama, terra e pedra; rio com água animada.
+- Sombras, iluminação nova, câmera mais próxima e barra de vida redesenhada.
+- Modelos CC0 de Kay Lousberg (project/assets/CREDITOS.md).
+
 ## 0.5.0
 - Minions: ondas de 3 por lane, para os dois times, a cada 30 s (a primeira sai 3 s depois do início). Limite de 18 vivos por time.
 - Minions seguem a lane até o nexo inimigo e atacam minions, herói e estruturas pelo caminho.

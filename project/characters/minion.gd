@@ -4,6 +4,8 @@ extends Node3D
 
 const Combate = preload("res://systems/combate.gd")
 const Pecas = preload("res://systems/pecas.gd")
+const Modelos = preload("res://systems/modelos.gd")
+const Efeitos = preload("res://systems/efeitos.gd")
 
 ## Distância em que o minion percebe um inimigo e sai do caminho para atacar.
 const PERCEPCAO := 6.0
@@ -29,6 +31,10 @@ var proximo := 0
 var inimigo = null
 
 var _barra: MeshInstance3D
+var _anim: AnimationPlayer
+var _visual: Node3D
+
+static var _tintas := {}
 
 func configurar(nova_equipe: String, novo_caminho: Array) -> void:
 	equipe = nova_equipe
@@ -39,10 +45,26 @@ func configurar(nova_equipe: String, novo_caminho: Array) -> void:
 	if equipe == "vermelha":
 		add_to_group("inimigos")
 	var cor := Color(0.25, 0.45, 1.0) if equipe == "azul" else Color(0.9, 0.25, 0.25)
-	Pecas.cilindro(self, 0.25, 0.38, 0.7, cor.darkened(0.2), Vector3(0.0, 0.35, 0.0))
-	Pecas.esfera(self, 0.26, cor, Vector3(0.0, 0.9, 0.0))
-	Pecas.caixa(self, Vector3(0.1, 0.55, 0.1), Color(0.7, 0.7, 0.75), Vector3(0.4, 0.6, -0.15), Vector3(-35.0, 0.0, 0.0))
-	_barra = Pecas.caixa(self, Vector3(0.9, 0.1, 0.1), cor, Vector3(0.0, 1.45, 0.0), Vector3.ZERO, true)
+	Pecas.toro(self, 0.38, 0.5, cor, Vector3(0.0, 0.06, 0.0))
+	var modelo := Modelos.criar(self, "res://assets/minions/Skeleton_Minion.glb", 0.65, Vector3.ZERO, PI)
+	_tingir(modelo, cor)
+	_visual = modelo
+	_anim = Modelos.animador(modelo)
+	_barra = Pecas.caixa(self, Vector3(0.9, 0.1, 0.1), cor, Vector3(0.0, 1.75, 0.0), Vector3.ZERO, true)
+
+## Mistura a cor do time no material (sem segunda passada de desenho, ao contrário de um véu).
+func _tingir(modelo: Node3D, cor: Color) -> void:
+	for malha in modelo.find_children("*", "MeshInstance3D", true, false):
+		for i in malha.mesh.get_surface_count():
+			var original: Material = malha.mesh.surface_get_material(i)
+			if not original is BaseMaterial3D:
+				continue
+			var chave := "%d_%s" % [original.get_instance_id(), equipe]
+			if not _tintas.has(chave):
+				var m: BaseMaterial3D = original.duplicate()
+				m.albedo_color = Color.WHITE.lerp(cor, 0.45)
+				_tintas[chave] = m
+			malha.set_surface_override_material(i, _tintas[chave])
 
 func receber_dano(valor: int) -> void:
 	if not vivo:
@@ -51,6 +73,9 @@ func receber_dano(valor: int) -> void:
 	_barra.scale.x = maxf(0.01, float(vida) / float(vida_max))
 	if vida <= 0:
 		vivo = false
+		# O corpo vai para a cena principal: os filhos de Ondas são só minions.
+		if get_parent() != null:
+			Efeitos.cadaver(get_parent().get_parent(), _visual)
 		visible = false
 		queue_free()
 
@@ -77,7 +102,9 @@ func agir(inimigos: Array, aliados: Array, delta: float) -> void:
 		var alcance_total: float = alcance + float(inimigo.raio)
 		if Combate.em_alcance(position, inimigo.position, alcance_total):
 			_olhar(inimigo.position)
+			Modelos.repetir(_anim, "Idle")
 			if recarga <= 0.0:
+				Modelos.uma_vez(_anim, "1H_Melee_Attack_Chop", 1.3)
 				inimigo.receber_dano(dano)
 				recarga = intervalo
 		else:
@@ -90,6 +117,7 @@ func agir(inimigos: Array, aliados: Array, delta: float) -> void:
 
 func _andar(destino: Vector3, delta: float) -> void:
 	_olhar(destino)
+	Modelos.repetir(_anim, "Walking_A")
 	position = position.move_toward(Vector3(destino.x, position.y, destino.z), velocidade * delta)
 
 func _olhar(ponto: Vector3) -> void:

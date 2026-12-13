@@ -1,46 +1,32 @@
 extends RefCounted
 
 const Pecas = preload("res://systems/pecas.gd")
+const Modelos = preload("res://systems/modelos.gd")
 
-## Monta o modelo 3D de um herói com formas básicas. Pés em y = 0, frente em -Z.
-static func construir(raiz: Node3D, id: String, cor: Color) -> void:
-	var pele := Color(0.95, 0.78, 0.62)
-	var escuro := Color(0.18, 0.18, 0.22)
-	var metal := Color(0.75, 0.78, 0.82)
-	var madeira := Color(0.4, 0.27, 0.15)
+## Modelo, armas escondidas e animação de ataque de cada herói.
+const VISUAIS := {
+	"guerreiro": {
+		"cena": "res://assets/herois/Knight.glb",
+		"esconder": ["1H_Sword_Offhand", "Badge_Shield", "Rectangle_Shield", "Spike_Shield", "2H_Sword"],
+		"ataque": "1H_Melee_Attack_Chop",
+	},
+	"arqueiro": {
+		"cena": "res://assets/herois/Rogue_Hooded.glb",
+		"esconder": ["Knife_Offhand", "1H_Crossbow", "Knife", "Throwable"],
+		"ataque": "2H_Ranged_Shoot",
+	},
+	"mago": {
+		"cena": "res://assets/herois/Mage.glb",
+		"esconder": ["Spellbook", "Spellbook_open", "1H_Wand"],
+		"ataque": "Spellcast_Shoot",
+	},
+}
 
-	# Pernas (todos os heróis)
-	Pecas.caixa(raiz, Vector3(0.25, 0.8, 0.3), escuro, Vector3(-0.18, 0.4, 0.0))
-	Pecas.caixa(raiz, Vector3(0.25, 0.8, 0.3), escuro, Vector3(0.18, 0.4, 0.0))
-
-	match id:
-		"guerreiro":
-			Pecas.caixa(raiz, Vector3(0.85, 0.8, 0.5), cor, Vector3(0.0, 1.2, 0.0))
-			Pecas.caixa(raiz, Vector3(0.22, 0.7, 0.25), cor.darkened(0.2), Vector3(-0.55, 1.2, 0.0))
-			Pecas.caixa(raiz, Vector3(0.22, 0.7, 0.25), cor.darkened(0.2), Vector3(0.55, 1.2, 0.0))
-			Pecas.esfera(raiz, 0.28, pele, Vector3(0.0, 1.85, 0.0))
-			Pecas.esfera(raiz, 0.33, metal, Vector3(0.0, 1.92, 0.0))
-			Pecas.caixa(raiz, Vector3(0.08, 0.3, 0.5), Color(0.85, 0.15, 0.15), Vector3(0.0, 2.3, 0.0))
-			Pecas.caixa(raiz, Vector3(0.12, 0.9, 0.7), metal, Vector3(-0.78, 1.2, -0.1))
-			Pecas.caixa(raiz, Vector3(0.08, 0.08, 1.1), metal, Vector3(0.7, 1.2, -0.55))
-			Pecas.caixa(raiz, Vector3(0.5, 0.08, 0.08), madeira, Vector3(0.7, 1.2, -0.05))
-		"arqueiro":
-			Pecas.caixa(raiz, Vector3(0.6, 0.8, 0.4), cor, Vector3(0.0, 1.2, 0.0))
-			Pecas.caixa(raiz, Vector3(0.18, 0.7, 0.2), cor.darkened(0.2), Vector3(-0.42, 1.2, 0.0))
-			Pecas.caixa(raiz, Vector3(0.18, 0.7, 0.2), cor.darkened(0.2), Vector3(0.42, 1.2, 0.0))
-			Pecas.esfera(raiz, 0.26, pele, Vector3(0.0, 1.82, 0.0))
-			Pecas.cilindro(raiz, 0.0, 0.4, 0.6, cor.darkened(0.4), Vector3(0.0, 2.15, 0.0))
-			Pecas.toro(raiz, 0.55, 0.6, madeira, Vector3(-0.7, 1.3, -0.15), Vector3(0.0, 0.0, 90.0))
-			Pecas.cilindro(raiz, 0.12, 0.12, 0.7, madeira, Vector3(0.2, 1.4, 0.3), Vector3(20.0, 0.0, 0.0))
-		"mago":
-			Pecas.cilindro(raiz, 0.3, 0.6, 1.4, cor, Vector3(0.0, 0.8, 0.0))
-			Pecas.caixa(raiz, Vector3(0.2, 0.6, 0.22), cor.darkened(0.2), Vector3(-0.42, 1.25, 0.0))
-			Pecas.caixa(raiz, Vector3(0.2, 0.6, 0.22), cor.darkened(0.2), Vector3(0.42, 1.25, 0.0))
-			Pecas.esfera(raiz, 0.26, pele, Vector3(0.0, 1.85, 0.0))
-			Pecas.cilindro(raiz, 0.55, 0.55, 0.05, cor.darkened(0.3), Vector3(0.0, 2.05, 0.0))
-			Pecas.cilindro(raiz, 0.0, 0.4, 0.8, cor.darkened(0.3), Vector3(0.0, 2.45, 0.0))
-			Pecas.cilindro(raiz, 0.05, 0.05, 2.0, madeira, Vector3(0.7, 1.0, -0.3))
-			Pecas.esfera(raiz, 0.18, Color(0.3, 0.9, 1.0), Vector3(0.7, 2.1, -0.3), true)
-		_:
-			Pecas.caixa(raiz, Vector3(0.6, 0.8, 0.4), cor, Vector3(0.0, 1.2, 0.0))
-			Pecas.esfera(raiz, 0.26, pele, Vector3(0.0, 1.82, 0.0))
+## Monta o modelo 3D de um herói e o anel com a cor dele. Pés em y = 0, frente em -Z.
+static func construir(raiz: Node3D, id: String, cor: Color) -> Node3D:
+	var v: Dictionary = VISUAIS[id]
+	Pecas.toro(raiz, 0.75, 0.9, cor, Vector3(0.0, 0.08, 0.0))
+	# Os modelos olham para +Z; o jogo considera a frente em -Z.
+	var modelo := Modelos.criar(raiz, v["cena"], 1.15, Vector3.ZERO, PI)
+	Modelos.esconder(modelo, v["esconder"])
+	return modelo

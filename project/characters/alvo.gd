@@ -1,6 +1,7 @@
 extends Node3D
 
 const Combate = preload("res://systems/combate.gd")
+const Modelos = preload("res://systems/modelos.gd")
 
 ## Segundos até o alvo reaparecer depois de derrotado.
 const TEMPO_REVIVER := 3.0
@@ -17,6 +18,11 @@ var altura := 1.6
 
 func _ready() -> void:
 	add_to_group("inimigos")
+	# Troca o cilindro simples por um esqueleto de treino.
+	for malha in find_children("*", "MeshInstance3D", true, false):
+		malha.visible = false
+	var modelo := Modelos.criar(self, "res://assets/minions/Skeleton_Minion.glb", 0.8)
+	Modelos.repetir(Modelos.animador(modelo), "Idle")
 	vida = vida_max
 	_atualizar_rotulo()
 
