@@ -22,6 +22,7 @@ const FOLGA_TOQUE := 1.5
 var jogo_ativo := false
 var fim := false
 var ondas: Node3D
+var direcao_joystick := Vector2.ZERO
 
 func _ready() -> void:
 	mapa.construir()
@@ -33,6 +34,8 @@ func _ready() -> void:
 	hud.construir()
 	hud.definir_versao("MOBA_PROJECT %s - toque no chão: mover | toque no inimigo: atacar" % ProjectSettings.get_setting("application/config/version"))
 	hud.heroi_escolhido.connect(_iniciar)
+	hud.joystick_movimento.connect(_ao_movimento_joystick)
+	hud.habilidade_usada.connect(_ao_usar_habilidade)
 	heroi.ponto_inicial = PONTO_INICIAL
 	heroi.position = PONTO_INICIAL
 	heroi.visible = false
@@ -57,6 +60,15 @@ func _ao_destruir_estrutura(estrutura) -> void:
 	for no in [ondas, mapa, heroi]:
 		no.set_deferred("process_mode", Node.PROCESS_MODE_DISABLED)
 	hud.mostrar_mensagem("VITÓRIA!" if estrutura.equipe == "vermelha" else "DERROTA")
+
+func _ao_movimento_joystick(direcao: Vector2) -> void:
+	direcao_joystick = direcao
+	if jogo_ativo and not fim:
+		heroi.definir_direcao_joystick(direcao)
+
+func _ao_usar_habilidade() -> void:
+	if jogo_ativo and not fim:
+		heroi.usar_habilidade()
 
 func _unhandled_input(evento: InputEvent) -> void:
 	if not jogo_ativo or fim:
@@ -111,5 +123,6 @@ func _process(delta: float) -> void:
 	var desejada: Vector3 = heroi.position + DESLOCAMENTO_CAMERA
 	camera.position = camera.position.lerp(desejada, minf(1.0, 8.0 * delta))
 	hud.atualizar_vida(heroi.nome, heroi.vida, heroi.vida_max, heroi.vivo)
+	hud.atualizar_habilidade(heroi.recarga_habilidade, heroi.obter_habilidade().get("nome", ""))
 	if marcador.visible and not heroi.movendo:
 		marcador.visible = false

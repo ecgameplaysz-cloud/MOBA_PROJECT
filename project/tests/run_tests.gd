@@ -27,6 +27,7 @@ func _initialize() -> void:
 	_testar_heroi()
 	_testar_alvo()
 	_testar_ataque()
+	_testar_habilidade()
 	_testar_estrutura()
 	_testar_minion()
 	_testar_ondas()
@@ -40,7 +41,7 @@ func _initialize() -> void:
 	quit(1 if falhas > 0 else 0)
 
 func _testar_scripts() -> void:
-	for caminho in ["res://scripts/main.gd", "res://characters/heroi.gd", "res://characters/alvo.gd", "res://characters/estrutura.gd", "res://characters/modelo_heroi.gd", "res://environments/mapa.gd", "res://interface/hud.gd", "res://systems/movimento.gd", "res://systems/combate.gd", "res://systems/herois_dados.gd", "res://systems/pecas.gd", "res://characters/minion.gd", "res://systems/ondas.gd", "res://systems/modelos.gd", "res://systems/instancias.gd", "res://systems/efeitos.gd", "res://characters/guardiao.gd", "res://environments/cristal.gd"]:
+	for caminho in ["res://scripts/main.gd", "res://characters/heroi.gd", "res://characters/alvo.gd", "res://characters/estrutura.gd", "res://characters/modelo_heroi.gd", "res://environments/mapa.gd", "res://interface/hud.gd", "res://interface/joystick.gd", "res://systems/movimento.gd", "res://systems/combate.gd", "res://systems/herois_dados.gd", "res://systems/pecas.gd", "res://characters/minion.gd", "res://systems/ondas.gd", "res://systems/modelos.gd", "res://systems/instancias.gd", "res://systems/efeitos.gd", "res://characters/guardiao.gd", "res://environments/cristal.gd"]:
 		var codigo: Script = load(caminho)
 		conferir(codigo != null and codigo.can_instantiate(), "compila " + caminho)
 
@@ -81,6 +82,7 @@ func _testar_dados_e_modelos() -> void:
 		for chave in ["nome", "vida", "velocidade", "dano", "alcance", "intervalo", "cor", "descricao"]:
 			if not d.has(chave):
 				completo = false
+		conferir(d.has("habilidade") and d["habilidade"].has("nome") and d["habilidade"].has("tempo_recarga"), "habilidade configurada em " + id)
 		conferir(completo, "perfil completo de " + id)
 		conferir(HeroisDados.resumo(id).length() > 10, "resumo de " + id)
 		var raiz := Node3D.new()
@@ -224,6 +226,30 @@ func _testar_ataque() -> void:
 	conferir(heroi4.inimigo == null, "herói morto não escolhe alvo")
 	heroi4.free()
 	alvo4.free()
+
+func _testar_habilidade() -> void:
+	var cena_heroi: PackedScene = load("res://characters/heroi.tscn")
+	var cena_alvo: PackedScene = load("res://characters/alvo.tscn")
+	if cena_heroi == null or cena_alvo == null:
+		conferir(false, "cenas da habilidade carregam")
+		return
+	var heroi = cena_heroi.instantiate()
+	var alvo = cena_alvo.instantiate()
+	get_root().add_child(heroi)
+	get_root().add_child(alvo)
+	heroi.configurar("mago")
+	heroi.position = Vector3.ZERO
+	alvo.position = Vector3(3, 0, 0)
+	var dano := int(heroi.obter_habilidade()["dano"])
+	conferir(heroi.usar_habilidade([alvo]), "habilidade ativa é usada")
+	conferir(alvo.vida == alvo.vida_max - dano, "habilidade causa seu dano")
+	conferir(not heroi.habilidade_disponivel(), "habilidade entra em recarga")
+	conferir(not heroi.usar_habilidade(), "habilidade não é usada durante a recarga")
+	heroi.recarga_habilidade = 0.0
+	heroi.definir_direcao_joystick(Vector2(1.0, 0.0))
+	conferir(heroi.direcao_joystick.is_equal_approx(Vector2(1.0, 0.0)), "joystick define direção")
+	heroi.free()
+	alvo.free()
 
 func _testar_estrutura() -> void:
 	var cena: PackedScene = load("res://characters/estrutura.tscn")
@@ -393,11 +419,15 @@ func _testar_hud() -> void:
 	var hud = no.get_node("Hud")
 	hud.construir()
 	conferir(hud.painel_selecao.find_children("*", "Button", true, false).size() == 3, "tela de escolha tem 3 botões")
+	conferir(hud.painel_controles != null and hud.joystick != null and hud.botao_habilidade != null, "HUD mobile tem joystick e habilidade")
 	var escolhidos := []
 	hud.heroi_escolhido.connect(func(id): escolhidos.append(id))
 	hud._ao_escolher("mago")
 	conferir(escolhidos == ["mago"], "botão emite o herói escolhido")
 	conferir(not hud.painel_selecao.visible and hud.painel_status.visible, "escolher troca a tela de escolha pelo status")
+	conferir(hud.painel_controles.visible and hud.rotulo_habilidade.text == "Orbe Solar", "controles mostram a habilidade do herói")
+	hud.atualizar_habilidade(5.0, "Orbe Solar")
+	conferir(hud.botao_habilidade.disabled and hud.botao_habilidade.text == "Habilidade 5.0s", "HUD mostra recarga da habilidade")
 	hud.atualizar_vida("Mago", 150, 400, true)
 	conferir(aprox(hud.barra_vida.max_value, 400.0) and aprox(hud.barra_vida.value, 150.0), "barra de vida acompanha o herói")
 	hud.atualizar_vida("Mago", 0, 400, false)

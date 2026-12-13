@@ -4,8 +4,11 @@ extends CanvasLayer
 ## Tudo é criado por código em construir().
 
 signal heroi_escolhido(id: String)
+signal joystick_movimento(direcao: Vector2)
+signal habilidade_usada()
 
 const HeroisDados = preload("res://systems/herois_dados.gd")
+const Joystick = preload("res://interface/joystick.gd")
 
 var construido := false
 var rotulo_versao: Label
@@ -14,6 +17,10 @@ var barra_vida: ProgressBar
 var rotulo_mensagem: Label
 var painel_status: VBoxContainer
 var painel_selecao: CenterContainer
+var painel_controles: Control
+var joystick
+var botao_habilidade: Button
+var rotulo_habilidade: Label
 
 func construir() -> void:
 	if construido:
@@ -27,6 +34,7 @@ func construir() -> void:
 	_criar_status(raiz)
 	_criar_mensagem(raiz)
 	_criar_selecao(raiz)
+	_criar_controles(raiz)
 
 func _rotulo(texto: String, tamanho: int) -> Label:
 	var r := Label.new()
@@ -87,10 +95,66 @@ func _criar_selecao(raiz: Control) -> void:
 		botao.pressed.connect(_ao_escolher.bind(id))
 		caixa.add_child(botao)
 
+func _criar_controles(raiz: Control) -> void:
+	painel_controles = Control.new()
+	painel_controles.anchor_right = 1.0
+	painel_controles.anchor_bottom = 1.0
+	painel_controles.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	raiz.add_child(painel_controles)
+
+	joystick = Joystick.new()
+	joystick.position = Vector2(48.0, 1080.0 - joystick.custom_minimum_size.y - 48.0)
+	joystick.movimento.connect(_ao_movimento_joystick)
+	painel_controles.add_child(joystick)
+
+	var caixa := VBoxContainer.new()
+	caixa.anchor_left = 1.0
+	caixa.anchor_right = 1.0
+	caixa.anchor_top = 1.0
+	caixa.anchor_bottom = 1.0
+	caixa.position = Vector2(-420.0, -230.0)
+	caixa.custom_minimum_size = Vector2(360.0, 180.0)
+	caixa.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	painel_controles.add_child(caixa)
+
+	rotulo_habilidade = _rotulo("", 28)
+	rotulo_habilidade.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caixa.add_child(rotulo_habilidade)
+
+	botao_habilidade = Button.new()
+	botao_habilidade.text = "Habilidade"
+	botao_habilidade.custom_minimum_size = Vector2(360.0, 120.0)
+	botao_habilidade.add_theme_font_size_override("font_size", 34)
+	botao_habilidade.pressed.connect(_ao_habilidade)
+	caixa.add_child(botao_habilidade)
+	painel_controles.visible = false
+
+func _ao_movimento_joystick(direcao: Vector2) -> void:
+	joystick_movimento.emit(direcao)
+
+func _ao_habilidade() -> void:
+	habilidade_usada.emit()
+
 func _ao_escolher(id: String) -> void:
 	painel_selecao.visible = false
 	painel_status.visible = true
+	painel_controles.visible = true
+	var dados: Dictionary = HeroisDados.obter(id)
+	definir_habilidade(dados["habilidade"])
 	heroi_escolhido.emit(id)
+
+func definir_habilidade(dados: Dictionary) -> void:
+	rotulo_habilidade.text = dados["nome"]
+	botao_habilidade.tooltip_text = dados["descricao"]
+
+func atualizar_habilidade(recarga: float, nome: String = "") -> void:
+	if nome != "":
+		rotulo_habilidade.text = nome
+	botao_habilidade.disabled = recarga > 0.0
+	if recarga > 0.0:
+		botao_habilidade.text = "Habilidade %.1fs" % recarga
+	else:
+		botao_habilidade.text = "Habilidade"
 
 func definir_versao(texto: String) -> void:
 	rotulo_versao.text = texto

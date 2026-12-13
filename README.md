@@ -1,5 +1,5 @@
 # MOBA_PROJECT
-MOBA 3D original para Android. Godot 4.7.2, GDScript. Repositório privado.
+MOBA 3D original para Android. Godot 4.7.2, GDScript.
 
 - `project/`: projeto Godot (assets, characters, environments, animations, interface, scripts, systems, audio, tests)
 - `documentation/`: guia pelo celular e relatório

@@ -1,5 +1,11 @@
 # Mudanças
 
+## 0.8.0
+- Controles mobile preparados na HUD: joystick virtual e botão de habilidade.
+- Estrutura de habilidade ativa incluída nos três perfis de herói.
+- Recarga de habilidades exibida no HUD.
+- Joystick cancela ataques em curso e move o herói continuamente dentro dos limites do mapa.
+
 ## 0.7.0
 - Guardião da selva (monstro neutro) com animações de andar, atacar e morrer.
 - Efeitos mágicos: flecha, bola de fogo, tiro das torres, impactos e explosões.

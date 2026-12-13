@@ -35,9 +35,12 @@ var movendo := false
 ## Inimigo que o herói está perseguindo e atacando (ou null).
 var inimigo = null
 var recarga := 0.0
+var recarga_habilidade := 0.0
+var direcao_joystick := Vector2.ZERO
 
 var _anim: AnimationPlayer
 var _visual: Node3D
+var _habilidade: Dictionary = {}
 
 func _ready() -> void:
 	alvo = position
@@ -55,6 +58,8 @@ func configurar(id: String) -> void:
 	dano_ataque = d["dano"]
 	alcance_ataque = d["alcance"]
 	intervalo_ataque = d["intervalo"]
+	_habilidade = d["habilidade"]
+	recarga_habilidade = 0.0
 	var modelo: Node3D = get_node("Modelo")
 	for filho in modelo.get_children():
 		modelo.remove_child(filho)
@@ -102,6 +107,48 @@ func atacar(novo) -> void:
 	inimigo = novo
 	movendo = false
 
+## Define o movimento contínuo fornecido pelo joystick mobile.
+func definir_direcao_joystick(direcao: Vector2) -> void:
+	direcao_joystick = direcao.limit_length(1.0)
+	if direcao_joystick.length() > 0.05:
+		inimigo = null
+		movendo = false
+
+## Usa a habilidade ativa do herói no inimigo vivo mais próximo dentro do alcance.
+func usar_habilidade(candidatos: Array = []) -> bool:
+	if not vivo or recarga_habilidade > 0.0:
+		return false
+	var alvo_habilidade = null
+	var menor: float = float(_habilidade["alcance"])
+	var inimigos: Array = candidatos
+	if inimigos.is_empty():
+		inimigos = get_tree().get_nodes_in_group("inimigos") if is_inside_tree() else []
+	for candidato in inimigos:
+		if not candidato.vivo:
+			continue
+		var distancia: float = Combate.distancia_plana(position, candidato.position)
+		if distancia <= menor:
+			menor = distancia
+			alvo_habilidade = candidato
+	if alvo_habilidade == null:
+		return false
+	alvo_habilidade.receber_dano(int(_habilidade["dano"]))
+	recarga_habilidade = float(_habilidade["tempo_recarga"])
+	match id_heroi:
+		"arqueiro":
+			Efeitos.projetil(get_parent(), position + Vector3(0.0, 1.3, 0.0), alvo_habilidade.position + Vector3(0.0, 0.9, 0.0), "flecha", Color(1.0, 0.95, 0.5))
+		"mago":
+			Efeitos.projetil(get_parent(), position + Vector3(0.0, 1.3, 0.0), alvo_habilidade.position + Vector3(0.0, 0.9, 0.0), "fogo", Color(1.0, 0.45, 0.1))
+		_:
+			Efeitos.estouro(get_parent(), alvo_habilidade.position + Vector3(0.0, 0.9, 0.0), Color(0.5, 0.8, 1.0), 1.0)
+	return true
+
+func habilidade_disponivel() -> bool:
+	return vivo and recarga_habilidade <= 0.0
+
+func obter_habilidade() -> Dictionary:
+	return _habilidade
+
 func _physics_process(delta: float) -> void:
 	if not vivo:
 		tempo_morto += delta
@@ -109,6 +156,16 @@ func _physics_process(delta: float) -> void:
 			reviver()
 		return
 	recarga = maxf(0.0, recarga - delta)
+	recarga_habilidade = maxf(0.0, recarga_habilidade - delta)
+	if direcao_joystick.length() > 0.05:
+		var delta_horizontal: float = direcao_joystick.x * velocidade * delta
+		var delta_vertical: float = -direcao_joystick.y * velocidade * delta
+		var destino: Vector3 = Movimento.limitar_ao_mapa(position + Vector3(delta_horizontal, 0.0, delta_vertical))
+		Modelos.repetir(_anim, "Running_A")
+		rotation.y = lerp_angle(rotation.y, atan2(-delta_horizontal, -delta_vertical), 12.0 * delta)
+		position = destino
+		alvo = destino
+		return
 	if inimigo != null:
 		if not is_instance_valid(inimigo) or not inimigo.vivo:
 			inimigo = null
