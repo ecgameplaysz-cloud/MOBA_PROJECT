@@ -7,6 +7,7 @@ const ModeloHeroi = preload("res://characters/modelo_heroi.gd")
 const Modelos = preload("res://systems/modelos.gd")
 const Minion = preload("res://characters/minion.gd")
 const Ondas = preload("res://systems/ondas.gd")
+const Guardiao = preload("res://characters/guardiao.gd")
 
 var falhas := 0
 
@@ -32,12 +33,14 @@ func _initialize() -> void:
 	_testar_cena_principal()
 	_testar_mapa()
 	_testar_hud()
+	_testar_guardiao()
+	_testar_assets()
 	conferir(bool(ProjectSettings.get_setting("rendering/textures/vram_compression/import_etc2_astc", false)), "compressão Android ativa")
 	print("RESULTADO: %d falha(s)" % falhas)
 	quit(1 if falhas > 0 else 0)
 
 func _testar_scripts() -> void:
-	for caminho in ["res://scripts/main.gd", "res://characters/heroi.gd", "res://characters/alvo.gd", "res://characters/estrutura.gd", "res://characters/modelo_heroi.gd", "res://environments/mapa.gd", "res://interface/hud.gd", "res://systems/movimento.gd", "res://systems/combate.gd", "res://systems/herois_dados.gd", "res://systems/pecas.gd", "res://characters/minion.gd", "res://systems/ondas.gd", "res://systems/modelos.gd"]:
+	for caminho in ["res://scripts/main.gd", "res://characters/heroi.gd", "res://characters/alvo.gd", "res://characters/estrutura.gd", "res://characters/modelo_heroi.gd", "res://environments/mapa.gd", "res://interface/hud.gd", "res://systems/movimento.gd", "res://systems/combate.gd", "res://systems/herois_dados.gd", "res://systems/pecas.gd", "res://characters/minion.gd", "res://systems/ondas.gd", "res://systems/modelos.gd", "res://systems/instancias.gd", "res://systems/efeitos.gd", "res://characters/guardiao.gd", "res://environments/cristal.gd"]:
 		var codigo: Script = load(caminho)
 		conferir(codigo != null and codigo.can_instantiate(), "compila " + caminho)
 
@@ -371,7 +374,13 @@ func _testar_mapa() -> void:
 			dentro = false
 	conferir(nexos == 2 and torres_vermelhas == 6 and torres_azuis == 6, "2 nexos e 6 torres por time")
 	conferir(dentro, "estruturas ficam dentro do mapa")
-	conferir(mapa.get_child_count() > 60, "mapa tem chão, lanes, floresta e estruturas (%d)" % mapa.get_child_count())
+	# A vegetação agora é desenhada por MultiMesh: conta as cópias, não os nós.
+	conferir(mapa.total_instancias > 500, "mapa tem floresta, pedras e vegetação (%d cópias)" % mapa.total_instancias)
+	var monstros := 0
+	for filho in mapa.get_children():
+		if filho is Guardiao:
+			monstros += 1
+	conferir(monstros == 2, "um guardião em cada metade da selva")
 	mapa.construir()
 	conferir(mapa.estruturas.size() == 14, "construir duas vezes não duplica")
 	no.free()
@@ -398,3 +407,49 @@ func _testar_hud() -> void:
 	hud.mostrar_mensagem("")
 	conferir(not hud.rotulo_mensagem.visible, "mensagem some quando vazia")
 	no.free()
+
+func _testar_guardiao() -> void:
+	var g = Guardiao.new()
+	g.configurar(Vector3(6, 0, 15))
+	var heroi = load("res://characters/heroi.tscn").instantiate()
+	heroi.configurar("guerreiro")
+	heroi.position = Vector3(7, 0, 15)
+	g.agir([heroi], 1.0)
+	conferir(heroi.vida == heroi.vida_max, "guardião não ataca quem não bateu nele")
+	g.receber_dano(50)
+	g.agir([heroi], 0.1)
+	conferir(heroi.vida == heroi.vida_max - g.dano, "guardião revida")
+	heroi.position = Vector3(0, 0, 27)
+	g.agir([heroi], 0.1)
+	conferir(not g.irritado and g.vida == g.vida_max, "guardião desiste e se cura quando o herói foge")
+	g.receber_dano(1000)
+	conferir(not g.vivo and not g.visible, "guardião morre")
+	g.agir([], Guardiao.TEMPO_REVIVER)
+	conferir(g.vivo and g.vida == g.vida_max and g.visible, "guardião reaparece")
+	g.free()
+	heroi.free()
+
+## Todo arquivo do inventário existe, e os modelos carregam com as animações usadas.
+func _testar_assets() -> void:
+	var texto := FileAccess.get_file_as_string("res://../documentation/ASSET_INVENTORY.json")
+	var itens = JSON.parse_string(texto)
+	conferir(itens is Array and itens.size() > 0, "inventário legível")
+	if not itens is Array:
+		return
+	var erros := []
+	for item in itens:
+		var caminho: String = "res://" + String(item["local"]).trim_prefix("project/")
+		if FileAccess.get_sha256(caminho) != item["sha256"]:
+			erros.append(caminho)
+		elif (item["formato"] == "glb" or item["formato"] == "gltf") and load(caminho) == null:
+			erros.append(caminho)
+	conferir(erros.is_empty(), "%d arquivos do inventário íntegros e carregáveis %s" % [itens.size(), erros])
+	var necessarias := {"res://assets/monstros/Skeleton_Warrior.glb": ["Idle", "Walking_D_Skeletons", "2H_Melee_Attack_Chop", "Death_A"],
+		"res://assets/minions/Skeleton_Minion.glb": ["Idle", "Walking_A", "1H_Melee_Attack_Chop", "Death_A"]}
+	for id in HeroisDados.ORDEM:
+		necessarias[ModeloHeroi.VISUAIS[id]["cena"]] = ["Idle", "Running_A", ModeloHeroi.VISUAIS[id]["ataque"], "Death_A"]
+	for caminho in necessarias:
+		var no: Node = load(caminho).instantiate()
+		var anim: AnimationPlayer = Modelos.animador(no)
+		conferir(anim != null and necessarias[caminho].all(func(a): return anim.has_animation(a)), "animações de " + caminho.get_file())
+		no.free()

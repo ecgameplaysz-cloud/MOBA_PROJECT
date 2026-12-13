@@ -5,6 +5,7 @@ const Combate = preload("res://systems/combate.gd")
 const HeroisDados = preload("res://systems/herois_dados.gd")
 const ModeloHeroi = preload("res://characters/modelo_heroi.gd")
 const Modelos = preload("res://systems/modelos.gd")
+const Efeitos = preload("res://systems/efeitos.gd")
 
 ## Segundos até o herói reaparecer depois de derrotado.
 const TEMPO_REVIVER := 5.0
@@ -36,6 +37,7 @@ var inimigo = null
 var recarga := 0.0
 
 var _anim: AnimationPlayer
+var _visual: Node3D
 
 func _ready() -> void:
 	alvo = position
@@ -57,7 +59,8 @@ func configurar(id: String) -> void:
 	for filho in modelo.get_children():
 		modelo.remove_child(filho)
 		filho.free()
-	_anim = Modelos.animador(ModeloHeroi.construir(modelo, id, d["cor"]))
+	_visual = ModeloHeroi.construir(modelo, id, d["cor"])
+	_anim = Modelos.animador(_visual)
 	Modelos.repetir(_anim, "Idle")
 
 func receber_dano(dano: int) -> void:
@@ -73,6 +76,7 @@ func _morrer() -> void:
 	inimigo = null
 	movendo = false
 	tempo_morto = 0.0
+	Efeitos.cadaver(get_parent(), _visual, 2.5)
 	visible = false
 
 func reviver() -> void:
@@ -136,5 +140,18 @@ func _perseguir_e_atacar(delta: float) -> void:
 		Modelos.repetir(_anim, "Running_A")
 	elif recarga <= 0.0:
 		Modelos.uma_vez(_anim, ModeloHeroi.VISUAIS[id_heroi]["ataque"], 1.5)
+		_efeito_ataque(inimigo.position)
 		inimigo.receber_dano(dano_ataque)
 		recarga = intervalo_ataque
+
+## Efeito visual de cada herói: flecha, bola de fogo ou faíscas do golpe.
+func _efeito_ataque(onde: Vector3) -> void:
+	var mao := position + Vector3(0.0, 1.3, 0.0)
+	var peito := onde + Vector3(0.0, 0.9, 0.0)
+	match id_heroi:
+		"arqueiro":
+			Efeitos.projetil(get_parent(), mao, peito, "flecha", Color(1.0, 0.9, 0.6))
+		"mago":
+			Efeitos.projetil(get_parent(), mao, peito, "fogo", Color(1.0, 0.45, 0.1))
+		_:
+			Efeitos.estouro(get_parent(), peito, Color(1.0, 0.85, 0.4), 0.7)

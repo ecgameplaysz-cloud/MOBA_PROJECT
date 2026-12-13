@@ -5,6 +5,7 @@ extends Node3D
 const Combate = preload("res://systems/combate.gd")
 const Pecas = preload("res://systems/pecas.gd")
 const Modelos = preload("res://systems/modelos.gd")
+const Efeitos = preload("res://systems/efeitos.gd")
 
 ## Distância em que o minion percebe um inimigo e sai do caminho para atacar.
 const PERCEPCAO := 6.0
@@ -31,6 +32,7 @@ var inimigo = null
 
 var _barra: MeshInstance3D
 var _anim: AnimationPlayer
+var _visual: Node3D
 
 static var _tintas := {}
 
@@ -46,18 +48,23 @@ func configurar(nova_equipe: String, novo_caminho: Array) -> void:
 	Pecas.toro(self, 0.38, 0.5, cor, Vector3(0.0, 0.06, 0.0))
 	var modelo := Modelos.criar(self, "res://assets/minions/Skeleton_Minion.glb", 0.65, Vector3.ZERO, PI)
 	_tingir(modelo, cor)
+	_visual = modelo
 	_anim = Modelos.animador(modelo)
 	_barra = Pecas.caixa(self, Vector3(0.9, 0.1, 0.1), cor, Vector3(0.0, 1.75, 0.0), Vector3.ZERO, true)
 
-## Véu com a cor do time por cima do modelo.
+## Mistura a cor do time no material (sem segunda passada de desenho, ao contrário de um véu).
 func _tingir(modelo: Node3D, cor: Color) -> void:
-	if not _tintas.has(equipe):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(cor, 0.4)
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_tintas[equipe] = m
 	for malha in modelo.find_children("*", "MeshInstance3D", true, false):
-		malha.material_overlay = _tintas[equipe]
+		for i in malha.mesh.get_surface_count():
+			var original: Material = malha.mesh.surface_get_material(i)
+			if not original is BaseMaterial3D:
+				continue
+			var chave := "%d_%s" % [original.get_instance_id(), equipe]
+			if not _tintas.has(chave):
+				var m: BaseMaterial3D = original.duplicate()
+				m.albedo_color = Color.WHITE.lerp(cor, 0.45)
+				_tintas[chave] = m
+			malha.set_surface_override_material(i, _tintas[chave])
 
 func receber_dano(valor: int) -> void:
 	if not vivo:
@@ -66,6 +73,9 @@ func receber_dano(valor: int) -> void:
 	_barra.scale.x = maxf(0.01, float(vida) / float(vida_max))
 	if vida <= 0:
 		vivo = false
+		# O corpo vai para a cena principal: os filhos de Ondas são só minions.
+		if get_parent() != null:
+			Efeitos.cadaver(get_parent().get_parent(), _visual)
 		visible = false
 		queue_free()
 

@@ -1,5 +1,14 @@
 # Mudanças
 
+## 0.7.0
+- Guardião da selva (monstro neutro) com animações de andar, atacar e morrer.
+- Efeitos mágicos: flecha, bola de fogo, tiro das torres, impactos e explosões.
+- Animação de morte para heróis e minions.
+- Arbustos, grama, flores, plantas no rio, montanhas, pinheiros e árvores secas no lado vermelho, bandeiras e cristais.
+- Menos chamadas de desenho (677 para 353 na medição).
+- Herói não nasce mais escondido atrás do castelo.
+- Inventário, catálogo, licenças e script de download dos assets.
+
 ## 0.6.0
 - Heróis 3D animados (parado, correndo, atacando) no lugar dos blocos.
 - Minions e boneco de treino viraram esqueletos animados, com a cor do time.

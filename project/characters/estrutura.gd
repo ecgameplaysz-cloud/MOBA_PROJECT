@@ -8,6 +8,8 @@ signal destruida(estrutura)
 const Combate = preload("res://systems/combate.gd")
 const Pecas = preload("res://systems/pecas.gd")
 const Modelos = preload("res://systems/modelos.gd")
+const Efeitos = preload("res://systems/efeitos.gd")
+const Cristal = preload("res://environments/cristal.gd")
 
 var tipo := "torre"
 var equipe := "vermelha"
@@ -57,7 +59,12 @@ func _construir_modelo() -> void:
 		filho.free()
 	var sufixo := "blue" if equipe == "azul" else "red"
 	if tipo == "nexo":
-		Modelos.criar(self, "res://assets/cenario/building_castle_%s.gltf" % sufixo, 2.1)
+		# Castelo menor que antes: na escala 2.1 ele escondia o herói no nascimento.
+		Modelos.criar(self, "res://assets/cenario/building_castle_%s.gltf" % sufixo, 1.35)
+		var cristal := Cristal.new()
+		cristal.configurar(_cor_energia())
+		cristal.position.y = altura + 0.2
+		add_child(cristal)
 	else:
 		Modelos.criar(self, "res://assets/cenario/building_tower_A_%s.gltf" % sufixo, 2.1)
 	var rotulo := Label3D.new()
@@ -78,6 +85,8 @@ func receber_dano(valor: int) -> void:
 	if vida <= 0:
 		vivo = false
 		visible = false
+		var grande := 2.5 if tipo == "nexo" else 1.6
+		Efeitos.estouro(get_parent(), position + Vector3(0.0, 2.0, 0.0), Color(1.0, 0.55, 0.15), grande)
 		destruida.emit(self)
 
 ## Ataca um inimigo ao alcance, respeitando o intervalo entre ataques.
@@ -101,12 +110,16 @@ func atacar_inimigos(candidatos: Array, delta: float) -> void:
 			menor = d
 			melhor_minion = minion
 	if melhor != null:
+		Efeitos.projetil(get_parent(), position + Vector3(0.0, altura * 0.85, 0.0), melhor.position + Vector3(0.0, 0.8, 0.0), "energia", _cor_energia())
 		melhor.receber_dano(dano)
 		recarga = intervalo
 
 func _process(delta: float) -> void:
 	var rival := "vermelha" if equipe == "azul" else "azul"
 	atacar_inimigos(get_tree().get_nodes_in_group("time_" + rival), delta)
+
+func _cor_energia() -> Color:
+	return Color(0.3, 0.7, 1.0) if equipe == "azul" else Color(1.0, 0.3, 0.25)
 
 func _atualizar_rotulo() -> void:
 	var rotulo = get_node_or_null("Rotulo")

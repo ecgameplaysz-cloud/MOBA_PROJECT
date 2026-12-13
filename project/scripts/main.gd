@@ -6,7 +6,8 @@ const HeroisDados = preload("res://systems/herois_dados.gd")
 const Ondas = preload("res://systems/ondas.gd")
 
 ## Onde o herói do jogador nasce (base azul) e a distância da câmera em relação a ele.
-const PONTO_INICIAL := Vector3(0.0, 0.0, 27.0)
+## Ao lado do nexo, para o castelo não tampar o herói no começo.
+const PONTO_INICIAL := Vector3(-4.5, 0.0, 28.0)
 const DESLOCAMENTO_CAMERA := Vector3(0.0, 10.0, 7.8)
 
 ## Folga de toque ao redor de um inimigo, em metros (além do tamanho dele).
