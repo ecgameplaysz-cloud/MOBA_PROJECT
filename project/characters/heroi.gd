@@ -13,6 +13,8 @@ var nome := ""
 var vida_max: int = 500
 var vida: int = 500
 var vivo := true
+## Tamanho, usado por inimigos para calcular o alcance.
+var raio := 0.5
 var tempo_morto := 0.0
 
 var velocidade: float = 6.0
@@ -35,6 +37,7 @@ var recarga := 0.0
 func _ready() -> void:
 	alvo = position
 	add_to_group("herois")
+	add_to_group("time_azul")
 
 ## Define quem é o herói: números de jogo e modelo 3D.
 func configurar(id: String) -> void:

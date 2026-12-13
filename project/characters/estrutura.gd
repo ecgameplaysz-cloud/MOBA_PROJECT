@@ -1,6 +1,6 @@
 extends Node3D
 
-## Torre ou nexo (base). Torres vermelhas atacam o herói que chegar perto.
+## Torre ou nexo (base). Torres atacam quem for do outro time, primeiro os minions.
 ## Estruturas vermelhas são inimigos do jogador; as azuis são aliadas.
 
 signal destruida(estrutura)
@@ -25,6 +25,7 @@ var intervalo := 1.4
 var recarga := 0.0
 
 func _ready() -> void:
+	add_to_group("time_" + equipe)
 	if equipe == "vermelha":
 		add_to_group("inimigos")
 
@@ -82,27 +83,33 @@ func receber_dano(valor: int) -> void:
 		visible = false
 		destruida.emit(self)
 
-## Ataca o herói vivo mais próximo ao alcance, respeitando o intervalo entre ataques.
-func atacar_herois(herois: Array, delta: float) -> void:
+## Ataca um inimigo ao alcance, respeitando o intervalo entre ataques.
+## Minions têm prioridade; entre iguais, o mais próximo.
+func atacar_inimigos(candidatos: Array, delta: float) -> void:
 	recarga = maxf(0.0, recarga - delta)
 	if not vivo or dano <= 0 or recarga > 0.0:
 		return
 	var melhor = null
-	var menor: float = alcance
-	for h in herois:
-		if not h.vivo:
+	var menor := INF
+	var melhor_minion := false
+	for c in candidatos:
+		if not c.vivo:
 			continue
-		var d: float = Combate.distancia_plana(position, h.position)
-		if d <= menor:
+		var d: float = Combate.distancia_plana(position, c.position)
+		if d > alcance:
+			continue
+		var minion: bool = "eh_minion" in c
+		if (minion and not melhor_minion) or (minion == melhor_minion and d < menor):
+			melhor = c
 			menor = d
-			melhor = h
+			melhor_minion = minion
 	if melhor != null:
 		melhor.receber_dano(dano)
 		recarga = intervalo
 
 func _process(delta: float) -> void:
-	if equipe == "vermelha":
-		atacar_herois(get_tree().get_nodes_in_group("herois"), delta)
+	var rival := "vermelha" if equipe == "azul" else "azul"
+	atacar_inimigos(get_tree().get_nodes_in_group("time_" + rival), delta)
 
 func _atualizar_rotulo() -> void:
 	var rotulo = get_node_or_null("Rotulo")

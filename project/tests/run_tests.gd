@@ -4,6 +4,8 @@ const Movimento = preload("res://systems/movimento.gd")
 const Combate = preload("res://systems/combate.gd")
 const HeroisDados = preload("res://systems/herois_dados.gd")
 const ModeloHeroi = preload("res://characters/modelo_heroi.gd")
+const Minion = preload("res://characters/minion.gd")
+const Ondas = preload("res://systems/ondas.gd")
 
 var falhas := 0
 
@@ -24,6 +26,8 @@ func _initialize() -> void:
 	_testar_alvo()
 	_testar_ataque()
 	_testar_estrutura()
+	_testar_minion()
+	_testar_ondas()
 	_testar_cena_principal()
 	_testar_mapa()
 	_testar_hud()
@@ -32,7 +36,7 @@ func _initialize() -> void:
 	quit(1 if falhas > 0 else 0)
 
 func _testar_scripts() -> void:
-	for caminho in ["res://scripts/main.gd", "res://characters/heroi.gd", "res://characters/alvo.gd", "res://characters/estrutura.gd", "res://characters/modelo_heroi.gd", "res://environments/mapa.gd", "res://interface/hud.gd", "res://systems/movimento.gd", "res://systems/combate.gd", "res://systems/herois_dados.gd", "res://systems/pecas.gd"]:
+	for caminho in ["res://scripts/main.gd", "res://characters/heroi.gd", "res://characters/alvo.gd", "res://characters/estrutura.gd", "res://characters/modelo_heroi.gd", "res://environments/mapa.gd", "res://interface/hud.gd", "res://systems/movimento.gd", "res://systems/combate.gd", "res://systems/herois_dados.gd", "res://systems/pecas.gd", "res://characters/minion.gd", "res://systems/ondas.gd"]:
 		var codigo: Script = load(caminho)
 		conferir(codigo != null and codigo.can_instantiate(), "compila " + caminho)
 
@@ -231,18 +235,18 @@ func _testar_estrutura() -> void:
 	var heroi = cena_heroi.instantiate()
 	heroi.configurar("guerreiro")
 	heroi.position = Vector3(0, 0, -5)
-	torre.atacar_herois([heroi], 0.1)
+	torre.atacar_inimigos([heroi], 0.1)
 	conferir(heroi.vida == heroi.vida_max - torre.dano, "torre ataca herói ao alcance")
-	torre.atacar_herois([heroi], 0.1)
+	torre.atacar_inimigos([heroi], 0.1)
 	conferir(heroi.vida == heroi.vida_max - torre.dano, "torre espera o intervalo")
-	torre.atacar_herois([heroi], torre.intervalo)
+	torre.atacar_inimigos([heroi], torre.intervalo)
 	conferir(heroi.vida == heroi.vida_max - 2 * torre.dano, "torre ataca de novo depois do intervalo")
 	heroi.position = Vector3(0, 0, 20)
-	torre.atacar_herois([heroi], torre.intervalo)
+	torre.atacar_inimigos([heroi], torre.intervalo)
 	conferir(heroi.vida == heroi.vida_max - 2 * torre.dano, "torre não ataca herói fora do alcance")
 	heroi.position = Vector3(0, 0, -5)
 	heroi.receber_dano(10000)
-	torre.atacar_herois([heroi], torre.intervalo)
+	torre.atacar_inimigos([heroi], torre.intervalo)
 	conferir(not heroi.vivo and heroi.vida == 0, "torre ignora herói derrotado")
 
 	torre.receber_dano(100)
@@ -260,10 +264,73 @@ func _testar_estrutura() -> void:
 	var heroi2 = cena_heroi.instantiate()
 	heroi2.configurar("mago")
 	heroi2.position = Vector3(0, 0, 3)
-	nexo.atacar_herois([heroi2], 1.0)
+	nexo.atacar_inimigos([heroi2], 1.0)
 	conferir(heroi2.vida == heroi2.vida_max, "nexo não ataca")
 	heroi2.free()
 	nexo.free()
+
+func _minion(equipe: String, pos: Vector3, rota: Array = []):
+	var m = Minion.new()
+	m.configurar(equipe, rota)
+	m.position = pos
+	return m
+
+func _testar_minion() -> void:
+	var a = _minion("azul", Vector3.ZERO, [Vector3(0, 0, -10)])
+	a.agir([], [], 1.0)
+	conferir(aprox(a.position.z, -a.velocidade), "minion segue o caminho")
+	var v = _minion("vermelha", Vector3(0, 0, -4))
+	a.agir([v], [], 0.1)
+	conferir(v.vida == v.vida_max - a.dano, "minion ataca inimigo ao alcance")
+	a.agir([v], [], 0.1)
+	conferir(v.vida == v.vida_max - a.dano, "minion espera o intervalo")
+	v.receber_dano(1000)
+	a.agir([v], [], 1.0)
+	conferir(not v.vivo and a.position.z < -a.velocidade - 1.0, "minion volta ao caminho depois do combate")
+	var longe = _minion("vermelha", Vector3(15, 0, 0))
+	conferir(a.escolher_inimigo([longe]) == null, "minion ignora inimigo distante")
+	var junto = _minion("azul", a.position + Vector3(0.1, 0, 0))
+	var antes: float = a.position.distance_to(junto.position)
+	a._separar([junto])
+	conferir(a.position.distance_to(junto.position) > antes, "minions aliados se afastam")
+
+	var torre = load("res://characters/estrutura.tscn").instantiate()
+	torre.configurar("torre", "azul")
+	var heroi = load("res://characters/heroi.tscn").instantiate()
+	heroi.configurar("guerreiro")
+	heroi.position = Vector3(1, 0, 0)
+	var alvo = _minion("vermelha", Vector3(5, 0, 0))
+	torre.atacar_inimigos([heroi, alvo], 0.1)
+	conferir(alvo.vida == alvo.vida_max - torre.dano and heroi.vida == heroi.vida_max, "torre prioriza minion antes do herói")
+	var cacador = _minion("vermelha", Vector3(2.0, 0, 0))
+	cacador.agir([heroi], [], 0.1)
+	conferir(heroi.vida == heroi.vida_max - cacador.dano, "minion ataca o herói")
+	cacador.free()
+	for no in [a, v, longe, junto, torre, heroi, alvo]:
+		no.free()
+
+func _testar_ondas() -> void:
+	var ondas = Ondas.new()
+	ondas.criar_onda()
+	conferir(ondas.vivos("azul") == 9 and ondas.vivos("vermelha") == 9, "onda tem 3 minions por lane por time")
+	ondas.criar_onda()
+	ondas.criar_onda()
+	conferir(ondas.vivos("azul") == Ondas.MAXIMO_POR_TIME, "limite de minions vivos")
+	ondas.free()
+	ondas = Ondas.new()
+	ondas._physics_process(100.0)
+	conferir(ondas.get_child_count() == 0, "sem ondas antes da partida")
+	ondas.iniciar()
+	ondas._physics_process(Ondas.PRIMEIRA_ONDA)
+	conferir(ondas.get_child_count() == 18, "primeira onda sai logo")
+	ondas._physics_process(Ondas.INTERVALO - 1.0)
+	conferir(ondas.get_child_count() == 18, "próxima onda espera o intervalo")
+	ondas._physics_process(1.0)
+	conferir(ondas.get_child_count() == 36, "onda a cada 30 s")
+	ondas.free()
+	var azul := Ondas.caminho("azul", 12.0)
+	var vermelha := Ondas.caminho("vermelha", 12.0)
+	conferir(azul[-1].z < 0.0 and vermelha[-1].z > 0.0, "cada time caminha até o nexo inimigo")
 
 func _testar_cena_principal() -> void:
 	var cena: PackedScene = load("res://environments/main.tscn")

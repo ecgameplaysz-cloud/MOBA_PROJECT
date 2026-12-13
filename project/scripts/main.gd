@@ -3,6 +3,7 @@ extends Node3D
 const Movimento = preload("res://systems/movimento.gd")
 const Combate = preload("res://systems/combate.gd")
 const HeroisDados = preload("res://systems/herois_dados.gd")
+const Ondas = preload("res://systems/ondas.gd")
 
 ## Onde o herói do jogador nasce (base azul) e a distância da câmera em relação a ele.
 const PONTO_INICIAL := Vector3(0.0, 0.0, 27.0)
@@ -19,11 +20,15 @@ const FOLGA_TOQUE := 1.5
 
 var jogo_ativo := false
 var fim := false
+var ondas: Node3D
 
 func _ready() -> void:
 	mapa.construir()
 	for estrutura in mapa.estruturas:
 		estrutura.destruida.connect(_ao_destruir_estrutura)
+	ondas = Ondas.new()
+	ondas.name = "Minions"
+	add_child(ondas)
 	hud.construir()
 	hud.definir_versao("MOBA_PROJECT %s - toque no chão: mover | toque no inimigo: atacar" % ProjectSettings.get_setting("application/config/version"))
 	hud.heroi_escolhido.connect(_iniciar)
@@ -38,6 +43,7 @@ func _iniciar(id: String) -> void:
 	heroi.reviver()
 	camera.position = heroi.position + DESLOCAMENTO_CAMERA
 	jogo_ativo = true
+	ondas.iniciar()
 
 func _ao_destruir_estrutura(estrutura) -> void:
 	if estrutura.tipo != "nexo":
@@ -45,6 +51,10 @@ func _ao_destruir_estrutura(estrutura) -> void:
 	fim = true
 	heroi.inimigo = null
 	heroi.movendo = false
+	# Fim de partida: minions, torres e herói param.
+	ondas.parar()
+	for no in [ondas, mapa, heroi]:
+		no.set_deferred("process_mode", Node.PROCESS_MODE_DISABLED)
 	hud.mostrar_mensagem("VITÓRIA!" if estrutura.equipe == "vermelha" else "DERROTA")
 
 func _unhandled_input(evento: InputEvent) -> void:
