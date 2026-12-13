@@ -1,5 +1,12 @@
 # Mudanças
 
+## 0.5.0
+- Minions: ondas de 3 por lane, para os dois times, a cada 30 s (a primeira sai 3 s depois do início). Limite de 18 vivos por time.
+- Minions seguem a lane até o nexo inimigo e atacam minions, herói e estruturas pelo caminho.
+- Torres dos dois times atacam, priorizando minions (antes, só as vermelhas atacavam, e só o herói).
+- O herói pode tocar em um minion inimigo para atacá-lo.
+- Ao fim da partida, minions, torres e herói param.
+
 ## 0.4.0
 - Mapa completo montado por código: chão, rio, 3 lanes, bases azul e vermelha, muros e floresta (50 árvores).
 - 12 torres (6 por time, 2 por lane) e 2 nexos (bases). Torres vermelhas atacam o herói ao alcance.
