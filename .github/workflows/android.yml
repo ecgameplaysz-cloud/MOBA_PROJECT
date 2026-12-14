@@ -3,10 +3,10 @@ name: android
 on:
   workflow_dispatch:
   push:
-    branches: [main]
-    paths: ["project/**"]
+    branches: [main, feature/bravak-mobile-optimization]
+    paths: ["project/**", ".github/workflows/android.yml"]
 permissions:
-  contents: write
+  contents: read
 jobs:
   apk:
     runs-on: ubuntu-24.04
@@ -15,19 +15,6 @@ jobs:
       GODOT: "4.7.2"
     steps:
       - uses: actions/checkout@v4
-      - name: Extrair o ZIP (só na primeira vez)
-        run: |
-          shopt -s nullglob
-          zips=(moba_project*.zip)
-          if [ ${#zips[@]} -gt 0 ]; then
-            unzip -o "${zips[0]}"
-            rm "${zips[@]}"
-            git config user.name moba-bot
-            git config user.email moba-bot@users.noreply.github.com
-            git add -A -- . ':!.github/workflows'
-            git commit -m "infraestrutura inicial 0.1.0"
-            git push
-          fi
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: "17"}
       - name: Baixar Godot e modelos de exportação
@@ -61,14 +48,31 @@ jobs:
           GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
           GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
         run: |
+          apk="$PWD/build/bravak-debug.apk"
           mkdir -p build
-          "$RUNNER_TEMP/godot" --headless --path project --export-debug Android "$PWD/build/moba.apk"
-          test -s build/moba.apk
-          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify build/moba.apk
-          echo "APK gerado e assinatura conferida: $(du -h build/moba.apk | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+          "$RUNNER_TEMP/godot" --headless --path project --export-debug Android "$apk"
+          test -s "$apk"
+          apk_size=$(stat -c '%s' "$apk")
+          test "$apk_size" -gt 0
+
+          badging=$("$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$apk")
+          printf '%s\n' "$badging" | grep -F "package: name='com.bravak.game' versionCode='9' versionName='0.9.0'"
+          entries=$(unzip -Z1 "$apk")
+          printf '%s\n' "$entries" | grep -Eq '^lib/armeabi-v7a/[^/]+\.so$'
+          printf '%s\n' "$entries" | grep -Eq '^lib/arm64-v8a/[^/]+\.so$'
+
+          signature=$("$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose --print-certs "$apk" 2>&1)
+          printf '%s\n' "$signature"
+          printf '%s\n' "$signature" | grep -F 'CN=Android Debug'
+
+          echo "APK: build/bravak-debug.apk" >> "$GITHUB_STEP_SUMMARY"
+          echo "Tamanho: $apk_size bytes ($(du -h "$apk" | cut -f1))" >> "$GITHUB_STEP_SUMMARY"
+          echo "Package/version: com.bravak.game 0.9.0 (versionCode 9)" >> "$GITHUB_STEP_SUMMARY"
+          echo "ABIs validadas: armeabi-v7a, arm64-v8a" >> "$GITHUB_STEP_SUMMARY"
+          echo "Assinatura: Android Debug" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: moba-apk
-          path: build/moba.apk
+          name: bravak-debug-apk
+          path: build/bravak-debug.apk
           retention-days: 7
           if-no-files-found: error
