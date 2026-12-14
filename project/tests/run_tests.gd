@@ -51,7 +51,9 @@ func _testar_movimento() -> void:
 	var chegada: Vector3 = Movimento.proximo_passo(Vector3.ZERO, Vector3(2, 0, 0), 6.0, 0.5)
 	conferir(aprox(chegada.x, 2.0), "passo não ultrapassa o alvo")
 	var limitado: Vector3 = Movimento.limitar_ao_mapa(Vector3(50, 1, -50))
-	conferir(aprox(limitado.x, 19.0) and aprox(limitado.z, -35.0) and aprox(limitado.y, 1.0), "limita ao mapa")
+	conferir(aprox(limitado.x, 50.0) and aprox(limitado.z, -50.0) and aprox(limitado.y, 1.0), "limita ponto válido na arena ampliada")
+	var fora: Vector3 = Movimento.limitar_ao_mapa(Vector3(150, 1, -150))
+	conferir(aprox(fora.x, 118.0) and aprox(fora.z, -118.0), "limita ao perímetro da arena")
 	var reto = Movimento.ponto_no_chao(Vector3(0, 10, 0), Vector3(0, -1, 0))
 	conferir(reto != null and aprox(reto.x, 0.0) and aprox(reto.y, 0.0) and aprox(reto.z, 0.0), "raio para baixo acerta o chão")
 	var inclinado = Movimento.ponto_no_chao(Vector3(0, 10, 0), Vector3(1, -1, 0).normalized())
@@ -120,7 +122,7 @@ func _testar_heroi() -> void:
 	conferir(aprox(heroi.position.x, 3.0), "herói para exatamente no alvo")
 	conferir(not heroi.movendo, "herói para ao chegar")
 	heroi.mover_para(Vector3(50, 0, -50))
-	conferir(aprox(heroi.alvo.x, 19.0) and aprox(heroi.alvo.z, -35.0), "alvo fora do mapa é limitado")
+	conferir(aprox(heroi.alvo.x, 50.0) and aprox(heroi.alvo.z, -50.0), "herói alcança novas áreas da arena")
 
 	# Dano, morte e renascimento
 	heroi.ponto_inicial = Vector3(0, 0, 27)
@@ -260,7 +262,7 @@ func _testar_estrutura() -> void:
 	var torre = cena.instantiate()
 	torre.configurar("torre", "vermelha")
 	torre.position = Vector3(0, 0, -10)
-	conferir(torre.vida == 400 and aprox(torre.raio, 1.2) and torre.get_child_count() > 1, "torre configurada com modelo")
+	conferir(torre.vida == 400 and aprox(torre.raio, 1.6) and torre.get_child_count() > 1, "torre configurada com modelo e colisão")
 	conferir(torre.get_node("Rotulo").text == "Torre 400/400", "rótulo da torre")
 	var eventos := []
 	torre.destruida.connect(func(e): eventos.append(e))
@@ -361,9 +363,25 @@ func _testar_ondas() -> void:
 	ondas._physics_process(1.0)
 	conferir(ondas.get_child_count() == 36, "onda a cada 30 s")
 	ondas.free()
-	var azul := Ondas.caminho("azul", 12.0)
-	var vermelha := Ondas.caminho("vermelha", 12.0)
-	conferir(azul[-1].z < 0.0 and vermelha[-1].z > 0.0, "cada time caminha até o nexo inimigo")
+	var azul := Ondas.caminho("azul", -72.0)
+	var vermelha := Ondas.caminho("vermelha", -72.0)
+	conferir(azul[azul.size() - 1].z < 0.0 and vermelha[vermelha.size() - 1].z > 0.0, "cada time caminha até o nexo inimigo")
+
+	var cena_heroi: PackedScene = load("res://characters/heroi.tscn")
+	var percursos_completos := true
+	if cena_heroi != null:
+		for lane in Ondas.LANES_X:
+			var heroi = cena_heroi.instantiate()
+			heroi.configurar("guerreiro")
+			var rota: Array = Ondas.caminho("azul", lane)
+			heroi.position = rota[0]
+			for ponto in rota:
+				heroi.mover_para(ponto)
+				heroi._physics_process(100.0)
+			if not heroi.position.is_equal_approx(rota[rota.size() - 1]):
+				percursos_completos = false
+			heroi.free()
+	conferir(percursos_completos, "herói percorre integralmente as três rotas")
 
 func _testar_cena_principal() -> void:
 	var cena: PackedScene = load("res://environments/main.tscn")
@@ -384,24 +402,59 @@ func _testar_mapa() -> void:
 	var no := cena.instantiate()
 	var mapa = no.get_node("Mapa")
 	mapa.construir()
+	conferir(aprox(mapa.LARGURA, 240.0) and aprox(mapa.COMPRIMENTO, 240.0), "terreno mede 240 por 240")
+	var rotas_completas := true
+	for lane in Ondas.LANES_X:
+		var azul := Ondas.caminho("azul", lane)
+		var vermelha := Ondas.caminho("vermelha", lane)
+		if azul.size() < 5 or vermelha.size() != azul.size() or azul[0].z < 90.0 or azul[azul.size() - 1].z > -90.0 or vermelha[0].z > -90.0 or vermelha[vermelha.size() - 1].z < 90.0:
+			rotas_completas = false
+	conferir(rotas_completas, "três rotas contínuas conectam as bases opostas")
+	var central := Ondas.pontos_rota(0.0)
+	var desvio_central := 0.0
+	for ponto in central:
+		desvio_central = maxf(desvio_central, absf(ponto.x))
+	conferir(desvio_central > 25.0, "rota central cruza o mapa na diagonal")
+	conferir(Ondas.distancia_a_conexao(Vector2(-48.0, 58.0)) < 1.0 and Ondas.distancia_a_conexao(Vector2(45.0, -51.0)) < 1.0, "trilhas secundárias conectam as regiões")
+	var torres_equilibradas := true
+	for lane in Ondas.LANES_X:
+		var distancia := Ondas.comprimento_rota(lane)
+		var azul := Ondas.ponto_rota_distancia(lane, distancia * 0.25)
+		var vermelha := Ondas.ponto_rota_distancia(lane, distancia * 0.75)
+		var recuo_azul := Ondas.distancia_rota_ate_ponto(lane, azul)
+		var recuo_vermelho := distancia - Ondas.distancia_rota_ate_ponto(lane, vermelha)
+		if not aprox(recuo_azul, recuo_vermelho):
+			torres_equilibradas = false
+	conferir(torres_equilibradas, "posições defensivas espelhadas por distância de rota")
+	var pontes := 0
+	for filho in mapa.get_children():
+		if filho.name.begins_with("Ponte_") and filho.has_node("Tabuleiro"):
+			pontes += 1
+	conferir(pontes == 3, "rio possui uma ponte navegável em cada rota")
 	conferir(mapa.estruturas.size() == 14, "mapa tem 14 estruturas")
 	var nexos := 0
 	var torres_vermelhas := 0
 	var torres_azuis := 0
 	var dentro := true
+	var colisoes := true
 	for e in mapa.estruturas:
 		if e.tipo == "nexo":
 			nexos += 1
+			if (e.equipe == "azul" and e.position.z < 100.0) or (e.equipe == "vermelha" and e.position.z > -100.0):
+				dentro = false
 		elif e.equipe == "vermelha":
 			torres_vermelhas += 1
 		else:
 			torres_azuis += 1
 		if absf(e.position.x) > Movimento.LIMITE_X or absf(e.position.z) > Movimento.LIMITE_Z:
 			dentro = false
+		if not e.has_node("Colisao/Forma"):
+			colisoes = false
 	conferir(nexos == 2 and torres_vermelhas == 6 and torres_azuis == 6, "2 nexos e 6 torres por time")
 	conferir(dentro, "estruturas ficam dentro do mapa")
+	conferir(colisoes, "torres e nexos têm colisão física")
 	# A vegetação agora é desenhada por MultiMesh: conta as cópias, não os nós.
-	conferir(mapa.total_instancias > 500, "mapa tem floresta, pedras e vegetação (%d cópias)" % mapa.total_instancias)
+	conferir(mapa.total_instancias > 7000, "mapa instanciado para Android (%d cópias)" % mapa.total_instancias)
 	var monstros := 0
 	for filho in mapa.get_children():
 		if filho is Guardiao:

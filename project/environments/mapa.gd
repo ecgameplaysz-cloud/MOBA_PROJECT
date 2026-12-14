@@ -1,27 +1,24 @@
 extends Node3D
 
-## Monta o cenário por código: chão, rio, 3 lanes, bases, muros, floresta, torres e nexos.
-## O time azul (jogador) fica em +Z; o time vermelho (inimigo) em -Z.
+## Constrói a arena BRAVAK com rotas, fortalezas, selvas e rio central.
 
 const EstruturaCena = preload("res://characters/estrutura.tscn")
 const Pecas = preload("res://systems/pecas.gd")
 const Instancias = preload("res://systems/instancias.gd")
+const Ondas = preload("res://systems/ondas.gd")
 const Guardiao = preload("res://characters/guardiao.gd")
 const CHAO := preload("res://environments/chao.gdshader")
 const AGUA := preload("res://environments/agua.gdshader")
 const CENARIO := "res://assets/cenario/%s.gltf"
 const NATUREZA := "res://assets/natureza/%s.gltf"
-## Escurece o verde das árvores para combinar com o chão.
 const TOM_MATA := Color(0.72, 0.68, 0.5)
-## Um acampamento de monstro em cada metade da selva.
-const ACAMPAMENTOS := [Vector3(6.0, 0.0, 15.0), Vector3(-6.0, 0.0, -15.0)]
 
-const LARGURA := 40.0
-const COMPRIMENTO := 72.0
-const LANES_X := [-12.0, 0.0, 12.0]
-const TORRES_Z := [10.0, 22.0]
-const NEXO_Z := 32.0
-const NUM_ARVORES := 90
+const LARGURA := 240.0
+const COMPRIMENTO := 240.0
+const ACAMPAMENTOS := [Vector3(-45.0, 0.0, 8.0), Vector3(45.0, 0.0, -8.0)]
+const BASE_AZUL := Vector3(0.0, 0.0, 108.0)
+const BASE_VERMELHA := Vector3(0.0, 0.0, -108.0)
+const NUM_ARVORES := 1000
 
 var estruturas: Array = []
 var construido := false
@@ -33,27 +30,28 @@ func construir() -> void:
 		return
 	construido = true
 	_terreno()
+	_rio()
+	_pontes()
 	_arvores()
 	_arbustos()
 	_grama_e_flores()
 	_pedras()
-	_rio()
 	_bordas()
+	_acampamentos()
 	_bases()
 	_estruturas()
 	_monstros()
 	total_instancias = _instancias.montar(self)
 
 func _terreno() -> void:
-	# Um só plano: o shader pinta grama, terra das lanes e pedra das bases.
 	var chao := ShaderMaterial.new()
 	chao.shader = CHAO
 	for nome in ["grama", "terra", "pedra"]:
 		chao.set_shader_parameter(nome, load("res://assets/texturas/%s.png" % nome))
-	_plano(Vector2(LARGURA + 24.0, COMPRIMENTO + 24.0), 0.0, chao)
+	_plano(Vector2(LARGURA, COMPRIMENTO), 0.0, chao)
 	var agua := ShaderMaterial.new()
 	agua.shader = AGUA
-	_plano(Vector2(LARGURA, 4.4), 0.04, agua)
+	_plano(Vector2(LARGURA, 8.0), 0.04, agua)
 
 func _plano(tamanho: Vector2, y: float, material: Material) -> void:
 	var malha := PlaneMesh.new()
@@ -64,128 +62,161 @@ func _plano(tamanho: Vector2, y: float, material: Material) -> void:
 	mi.position.y = y
 	add_child(mi)
 
-func _pedras() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 77
-	var nomes := ["rock_single_A", "rock_single_C", "rock_single_E"]
-	# Margens do rio e beiradas das lanes
-	for i in 60:
-		var x := rng.randf_range(-LARGURA / 2.0 + 1.0, LARGURA / 2.0 - 1.0)
-		var z := (2.6 if i % 2 == 0 else -2.6) + rng.randf_range(-0.4, 0.4)
-		if LANES_X.any(func(lx): return absf(x - lx) < 2.5):
-			continue
-		_instancias.adicionar(CENARIO % nomes[i % 3], rng.randf_range(1.5, 3.0), Vector3(x, 0.0, z), rng.randf() * TAU)
-
-## Vitórias-régias e plantas aquáticas no rio, fora da passagem das lanes.
 func _rio() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 31
 	var nomes := ["waterlily_A", "waterplant_A", "waterplant_B"]
-	for i in 26:
-		var x := rng.randf_range(-LARGURA / 2.0 + 1.0, LARGURA / 2.0 - 1.0)
-		if LANES_X.any(func(lx): return absf(x - lx) < 2.5):
+	for i in 180:
+		var x := rng.randf_range(-LARGURA / 2.0 + 2.0, LARGURA / 2.0 - 2.0)
+		var pos := Vector3(x, 0.05, rng.randf_range(-3.2, 3.2))
+		if _perto_de_travessia(pos):
 			continue
-		var z := rng.randf_range(-1.6, 1.6)
-		_instancias.adicionar(NATUREZA % nomes[i % 3], rng.randf_range(1.2, 1.9), Vector3(x, 0.05, z), rng.randf() * TAU, Color.WHITE, false)
+		_instancias.adicionar(NATUREZA % nomes[i % nomes.size()], rng.randf_range(1.0, 1.8), pos, rng.randf() * TAU, Color.WHITE, false)
+	for lado in [-1.0, 1.0]:
+		for i in 120:
+			var x := rng.randf_range(-LARGURA / 2.0, LARGURA / 2.0)
+			var z: float = float(lado) * rng.randf_range(4.5, 6.8)
+			var pos := Vector3(x, 0.0, z)
+			if _perto_de_travessia(pos):
+				continue
+			var pedra: String = ["rock_single_A", "rock_single_C", "rock_single_E"][rng.randi_range(0, 2)]
+			_instancias.adicionar(CENARIO % pedra, rng.randf_range(0.7, 1.8), pos, rng.randf() * TAU)
 
-## Mata fechada em volta do mapa e, atrás dela, colinas e montanhas.
+func _perto_de_travessia(pos: Vector3) -> bool:
+	for lane in Ondas.LANES_X:
+		var cruzamento := Ondas.ponto_rota_em_z(lane, 0.0)
+		if Vector2(pos.x - cruzamento.x, pos.z - cruzamento.z).length() < 8.0:
+			return true
+	return false
+
+func _pontes() -> void:
+	for lane in Ondas.LANES_X:
+		var cruzamento := Ondas.ponto_rota_em_z(lane, 0.0)
+		var direcao := Ondas.direcao_rota_em_z(lane, 0.0)
+		var ponte := Node3D.new()
+		ponte.name = "Ponte_%s" % str(lane)
+		ponte.position = cruzamento + Vector3(0.0, 0.12, 0.0)
+		ponte.rotation.y = atan2(direcao.x, direcao.z)
+		add_child(ponte)
+		var pedra := Pecas.material(Color(0.42, 0.43, 0.39))
+		var laje := BoxMesh.new()
+		laje.size = Vector3(9.0, 0.45, 10.0)
+		var piso := MeshInstance3D.new()
+		piso.name = "Tabuleiro"
+		piso.mesh = laje
+		piso.material_override = pedra
+		piso.position.y = -0.2
+		ponte.add_child(piso)
+		for lado in [-1.0, 1.0]:
+			var guarda := BoxMesh.new()
+			guarda.size = Vector3(0.4, 1.1, 10.0)
+			var mureta := MeshInstance3D.new()
+			mureta.mesh = guarda
+			mureta.material_override = pedra
+			mureta.position = Vector3(lado * 4.25, 0.72, 0.0)
+			ponte.add_child(mureta)
+			for ponta in [-1.0, 1.0]:
+				Pecas.cilindro(ponte, 0.65, 0.85, 1.0, Color(0.34, 0.35, 0.32), Vector3(lado * 4.25, 0.8, ponta * 4.2))
+
+func _pedras() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var nomes := ["rock_single_A", "rock_single_C", "rock_single_E"]
+	for i in 360:
+		var x := rng.randf_range(-LARGURA / 2.0 + 4.0, LARGURA / 2.0 - 4.0)
+		var z := rng.randf_range(-COMPRIMENTO / 2.0 + 4.0, COMPRIMENTO / 2.0 - 4.0)
+		if not _lugar_livre(x, z, 10.0):
+			continue
+		_instancias.adicionar(CENARIO % nomes[i % nomes.size()], rng.randf_range(0.8, 2.4), Vector3(x, 0.0, z), rng.randf() * TAU)
+
 func _bordas() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 99
-	var pontos: Array = []
-	for coluna in [1.2, 3.6]:
-		for z in range(-38, 39, 3):
-			pontos.append(Vector3(-LARGURA / 2.0 - coluna, 0.0, z))
-			pontos.append(Vector3(LARGURA / 2.0 + coluna, 0.0, z))
-	for fila in [1.2, 3.6]:
-		for x in range(-19, 20, 3):
-			pontos.append(Vector3(x, 0.0, -COMPRIMENTO / 2.0 - fila))
-	for p in pontos:
-		var nome := "trees_A_medium" if rng.randf() < 0.5 else "trees_B_medium"
-		var desvio := Vector3(rng.randf_range(-0.6, 0.6), 0.0, rng.randf_range(-0.6, 0.6))
-		_instancias.adicionar(CENARIO % nome, rng.randf_range(1.8, 2.5), p + desvio, rng.randf() * TAU, TOM_MATA, false)
+	var nomes := ["trees_A_medium", "trees_B_medium"]
+	for z in range(-116, 117, 5):
+		for lado in [-1.0, 1.0]:
+			var p := Vector3(lado * rng.randf_range(111.0, 119.0), 0.0, z + rng.randf_range(-1.5, 1.5))
+			_instancias.adicionar(CENARIO % nomes[rng.randi_range(0, 1)], rng.randf_range(1.8, 2.8), p, rng.randf() * TAU, TOM_MATA, false)
+	for x in range(-116, 117, 6):
+		for lado in [-1.0, 1.0]:
+			var p := Vector3(x + rng.randf_range(-1.5, 1.5), 0.0, lado * rng.randf_range(111.0, 119.0))
+			_instancias.adicionar(CENARIO % nomes[rng.randi_range(0, 1)], rng.randf_range(1.8, 2.8), p, rng.randf() * TAU, TOM_MATA, false)
 	var montes := ["mountain_A_grass", "mountain_B_grass_trees", "mountain_C_grass_trees", "hills_A_trees", "hills_B_trees"]
-	var fundo: Array = []
-	for z in range(-40, 41, 7):
-		fundo.append(Vector3(-LARGURA / 2.0 - 8.0, 0.0, z))
-		fundo.append(Vector3(LARGURA / 2.0 + 8.0, 0.0, z))
-	for x in range(-21, 22, 7):
-		fundo.append(Vector3(x, 0.0, -COMPRIMENTO / 2.0 - 8.0))
-	for i in fundo.size():
-		_instancias.adicionar(NATUREZA % montes[rng.randi() % montes.size()], rng.randf_range(3.8, 5.2), fundo[i], float(rng.randi() % 6) * PI / 3.0, TOM_MATA, false)
+	for i in range(-5, 6, 2):
+		var z := float(i) * 20.0
+		for lado in [-1.0, 1.0]:
+			_instancias.adicionar(NATUREZA % montes[rng.randi_range(0, montes.size() - 1)], rng.randf_range(2.4, 3.1), Vector3(lado * 103.0, 0.0, z), float(rng.randi_range(0, 5)) * PI / 3.0, TOM_MATA, false)
 
-## Floresta entre as lanes. A semente fixa faz o mapa ser sempre igual.
-## O lado vermelho tem pinheiros avermelhados e árvores secas.
 func _arvores() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261212
 	var colocadas := 0
 	var tentativas := 0
-	while colocadas < NUM_ARVORES and tentativas < 2000:
+	while colocadas < NUM_ARVORES and tentativas < 6000:
 		tentativas += 1
-		var x := rng.randf_range(-LARGURA / 2.0 + 1.5, LARGURA / 2.0 - 1.5)
-		var z := rng.randf_range(-COMPRIMENTO / 2.0 + 8.0, COMPRIMENTO / 2.0 - 8.0)
-		var escala := rng.randf_range(0.8, 1.4)
-		if not _lugar_livre(x, z):
+		var x := rng.randf_range(-108.0, 108.0)
+		var z := rng.randf_range(-105.0, 105.0)
+		if not _lugar_livre(x, z, 12.0):
 			continue
+		var escala := rng.randf_range(0.85, 1.5)
 		_arvore(Vector3(x, 0.0, z), escala, colocadas)
 		colocadas += 1
 
-## Fora das lanes (largura 4 + folga), fora do rio e fora dos acampamentos.
-func _lugar_livre(x: float, z: float) -> bool:
-	if absf(z) < 3.0:
+func _lugar_livre(x: float, z: float, folga_rota: float) -> bool:
+	if absf(z) > 88.0 and absf(x) < 20.0:
 		return false
-	for lx in LANES_X:
-		if absf(x - lx) < 3.0:
-			return false
+	if absf(z) < 8.0 or Ondas.distancia_a_rota(Vector2(x, z)) < folga_rota or Ondas.distancia_a_conexao(Vector2(x, z)) < folga_rota * 0.7:
+		return false
 	for c in ACAMPAMENTOS:
-		if Vector2(x - c.x, z - c.z).length() < 3.6:
+		if Vector2(x - c.x, z - c.z).length() < 14.0:
 			return false
 	return true
 
 func _arvore(pos: Vector3, escala: float, n: int) -> void:
-	if pos.z < -3.0 and n % 3 == 0:
+	if pos.z < -8.0 and n % 4 == 0:
 		var seca := "tree_dead_large" if n % 2 == 0 else "tree_dead_medium"
 		_instancias.adicionar(NATUREZA % seca, escala * 0.8, pos, pos.z)
-	elif pos.z < -3.0 and n % 3 == 1:
+	elif pos.z < -8.0 and n % 4 == 1:
 		var pinho := "tree_pine_orange_large" if n % 2 == 0 else "tree_pine_orange_medium"
 		_instancias.adicionar(NATUREZA % pinho, escala * 0.7, pos, pos.z)
 	else:
-		var nome := "tree_single_A" if int(absf(pos.x * 7.0)) % 2 == 0 else "tree_single_B"
-		_instancias.adicionar(CENARIO % nome, escala * 2.0, pos, pos.z, TOM_MATA)
+		var nome := "tree_single_A" if n % 2 == 0 else "tree_single_B"
+		_instancias.adicionar(CENARIO % nome, escala * 1.7, pos, pos.z, TOM_MATA)
 
-## Arbustos (árvores pequenas reduzidas) junto das árvores e na beira das lanes.
 func _arbustos() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 512
 	var colocados := 0
-	for i in 600:
-		var x := rng.randf_range(-LARGURA / 2.0 + 1.0, LARGURA / 2.0 - 1.0)
-		var z := rng.randf_range(-COMPRIMENTO / 2.0 + 9.0, COMPRIMENTO / 2.0 - 9.0)
-		if colocados >= 45 or not _lugar_livre(x, z):
+	for i in 5000:
+		if colocados >= 650:
+			break
+		var x := rng.randf_range(-108.0, 108.0)
+		var z := rng.randf_range(-104.0, 104.0)
+		var distancia_rota := Ondas.distancia_a_rota(Vector2(x, z))
+		if distancia_rota < 7.0 or distancia_rota > 19.0 or Ondas.distancia_a_conexao(Vector2(x, z)) < 4.5 or absf(z) < 10.0:
 			continue
 		var nome := "trees_A_small" if i % 2 == 0 else "trees_B_small"
-		_instancias.adicionar(NATUREZA % nome, rng.randf_range(0.6, 0.9), Vector3(x, 0.0, z), rng.randf() * TAU, TOM_MATA, false)
+		_instancias.adicionar(NATUREZA % nome, rng.randf_range(0.7, 1.15), Vector3(x, 0.0, z), rng.randf() * TAU, TOM_MATA, false)
 		colocados += 1
 
-## Tufos de grama e flores (originais, gerados por código).
 func _grama_e_flores() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2048
 	var grama := _tufo(Color(0.24, 0.52, 0.16), 0.11, 0.32)
 	var flores := [_tufo(Color(0.95, 0.85, 0.3), 0.14, 0.2), _tufo(Color(0.75, 0.55, 1.0), 0.14, 0.2), _tufo(Color(1.0, 0.95, 0.95), 0.14, 0.2)]
-	for i in 1400:
-		var x := rng.randf_range(-LARGURA / 2.0, LARGURA / 2.0)
-		var z := rng.randf_range(-COMPRIMENTO / 2.0 + 4.0, COMPRIMENTO / 2.0 - 4.0)
-		var na_lane := LANES_X.any(func(lx): return absf(x - lx) < 2.7)
-		var na_base := absf(x) < 10.5 and absf(z) > 25.5
-		if na_lane or na_base or absf(z) < 2.6:
+	var colocados := 0
+	for i in 9000:
+		if colocados >= 5200:
+			break
+		var x := rng.randf_range(-110.0, 110.0)
+		var z := rng.randf_range(-110.0, 110.0)
+		if Ondas.distancia_a_rota(Vector2(x, z)) < 8.0 or Ondas.distancia_a_conexao(Vector2(x, z)) < 3.5 or absf(z) < 5.0 or (absf(z) > 88.0 and absf(x) < 20.0):
 			continue
-		var malha: Mesh = flores[rng.randi() % 3] if rng.randf() < 0.08 else grama
+		var malha: Mesh = flores[rng.randi() % flores.size()] if rng.randf() < 0.08 else grama
 		var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.3)), Vector3(x, 0.0, z))
 		_instancias.adicionar_malha(malha, t)
+		colocados += 1
 
-## Três lâminas triangulares.
 func _tufo(cor: Color, largura: float, altura: float) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -201,13 +232,23 @@ func _tufo(cor: Color, largura: float, altura: float) -> ArrayMesh:
 	st.set_material(m)
 	return st.commit()
 
-## Bandeiras das bases e cristais sobre os nexos.
+func _acampamentos() -> void:
+	for i in ACAMPAMENTOS.size():
+		var c: Vector3 = ACAMPAMENTOS[i]
+		Pecas.toro(self, 3.4, 4.0, Color(0.34, 0.3, 0.2), c + Vector3(0.0, 0.04, 0.0))
+		var nome := "rock_single_A" if i == 0 else "rock_single_E"
+		for angulo in [0.0, TAU / 3.0, TAU * 2.0 / 3.0]:
+			var deslocamento := Vector3(cos(angulo) * 4.6, 0.0, sin(angulo) * 4.6)
+			_instancias.adicionar(CENARIO % nome, 1.2, c + deslocamento, angulo)
+
 func _bases() -> void:
 	for equipe in ["azul", "vermelha"]:
 		var lado := 1.0 if equipe == "azul" else -1.0
 		var sufixo := "blue" if equipe == "azul" else "red"
-		for x in [-9.0, -5.0, 5.0, 9.0]:
-			_instancias.adicionar(NATUREZA % ("flag_" + sufixo), 4.0, Vector3(x, 0.0, lado * 34.0), PI / 2.0)
+		var cor := Color(0.28, 0.58, 1.0) if equipe == "azul" else Color(0.95, 0.27, 0.22)
+		for x in [-12.0, -6.0, 6.0, 12.0]:
+			_instancias.adicionar(NATUREZA % ("flag_" + sufixo), 4.0, Vector3(x, 0.0, lado * 106.0), PI / 2.0)
+		Pecas.toro(self, 3.0, 3.6, cor, Vector3(-5.0, 0.05, lado * 96.0))
 
 func _monstros() -> void:
 	for c in ACAMPAMENTOS:
@@ -216,12 +257,13 @@ func _monstros() -> void:
 		add_child(g)
 
 func _estruturas() -> void:
-	for lx in LANES_X:
-		for tz in TORRES_Z:
-			_estrutura("torre", "azul", Vector3(lx, 0.0, tz))
-			_estrutura("torre", "vermelha", Vector3(lx, 0.0, -tz))
-	_estrutura("nexo", "azul", Vector3(0.0, 0.0, NEXO_Z))
-	_estrutura("nexo", "vermelha", Vector3(0.0, 0.0, -NEXO_Z))
+	for lane in Ondas.LANES_X:
+		var comprimento := Ondas.comprimento_rota(lane)
+		for progresso in [0.25, 0.42]:
+			_estrutura("torre", "azul", Ondas.ponto_rota_distancia(lane, comprimento * progresso))
+			_estrutura("torre", "vermelha", Ondas.ponto_rota_distancia(lane, comprimento * (1.0 - progresso)))
+	_estrutura("nexo", "azul", BASE_AZUL)
+	_estrutura("nexo", "vermelha", BASE_VERMELHA)
 
 func _estrutura(tipo: String, equipe: String, pos: Vector3) -> void:
 	var e = EstruturaCena.instantiate()

@@ -42,4 +42,4 @@ Todos de Kay Lousberg, CC0 1.0. Detalhes por arquivo (link, data, tamanho, SHA-2
 
 - `project/assets/texturas/` (grama, terra, pedra): geradas para o projeto.
 - `environments/agua.gdshader`, `environments/chao.gdshader`: água animada e terreno.
-- Grama e flores (`mapa.gd`), cristais (`cristal.gd`), efeitos mágicos (`efeitos.gd`): gerados por código.
+- Grama, flores e pontes (`mapa.gd`), cristais (`cristal.gd`), efeitos mágicos (`efeitos.gd`): gerados por código.

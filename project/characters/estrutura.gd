@@ -38,14 +38,14 @@ func configurar(novo_tipo: String, nova_equipe: String) -> void:
 	equipe = nova_equipe
 	if tipo == "nexo":
 		vida_max = 800
-		raio = 2.5
-		altura = 5.0
+		raio = 4.0
+		altura = 8.5
 		alcance = 0.0
 		dano = 0
 	else:
 		vida_max = 400
-		raio = 1.2
-		altura = 4.0
+		raio = 1.6
+		altura = 5.5
 		alcance = 8.0
 		dano = 25
 	vida = vida_max
@@ -57,16 +57,28 @@ func _construir_modelo() -> void:
 	for filho in get_children():
 		remove_child(filho)
 		filho.free()
+	var corpo := StaticBody3D.new()
+	corpo.name = "Colisao"
+	corpo.collision_layer = 1
+	corpo.collision_mask = 0
+	var forma := CollisionShape3D.new()
+	forma.name = "Forma"
+	var cilindro := CylinderShape3D.new()
+	cilindro.radius = raio if tipo == "torre" else raio * 1.25
+	cilindro.height = altura + 1.0
+	forma.shape = cilindro
+	forma.position.y = cilindro.height * 0.5
+	corpo.add_child(forma)
+	add_child(corpo)
 	var sufixo := "blue" if equipe == "azul" else "red"
 	if tipo == "nexo":
-		# Castelo menor que antes: na escala 2.1 ele escondia o herói no nascimento.
-		Modelos.criar(self, "res://assets/cenario/building_castle_%s.gltf" % sufixo, 1.35)
+		Modelos.criar(self, "res://assets/cenario/building_castle_%s.gltf" % sufixo, 2.6)
 		var cristal := Cristal.new()
 		cristal.configurar(_cor_energia())
 		cristal.position.y = altura + 0.2
 		add_child(cristal)
 	else:
-		Modelos.criar(self, "res://assets/cenario/building_tower_A_%s.gltf" % sufixo, 2.1)
+		Modelos.criar(self, "res://assets/cenario/building_tower_A_%s.gltf" % sufixo, 2.4)
 	var rotulo := Label3D.new()
 	rotulo.name = "Rotulo"
 	rotulo.billboard = BaseMaterial3D.BILLBOARD_ENABLED

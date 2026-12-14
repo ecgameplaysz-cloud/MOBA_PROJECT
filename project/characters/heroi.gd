@@ -163,8 +163,8 @@ func _physics_process(delta: float) -> void:
 		var destino: Vector3 = Movimento.limitar_ao_mapa(position + Vector3(delta_horizontal, 0.0, delta_vertical))
 		Modelos.repetir(_anim, "Running_A")
 		rotation.y = lerp_angle(rotation.y, atan2(-delta_horizontal, -delta_vertical), 12.0 * delta)
-		position = destino
-		alvo = destino
+		_deslocar(destino - position)
+		alvo = position
 		return
 	if inimigo != null:
 		if not is_instance_valid(inimigo) or not inimigo.vivo:
@@ -180,7 +180,7 @@ func _physics_process(delta: float) -> void:
 	var direcao: Vector3 = alvo - position
 	if direcao.length() > 0.05:
 		rotation.y = lerp_angle(rotation.y, atan2(-direcao.x, -direcao.z), 12.0 * delta)
-	position = Movimento.proximo_passo(position, alvo, velocidade, delta)
+	_deslocar(Movimento.proximo_passo(position, alvo, velocidade, delta) - position)
 	if position.distance_to(alvo) < 0.01:
 		position = alvo
 		movendo = false
@@ -192,7 +192,7 @@ func _perseguir_e_atacar(delta: float) -> void:
 	var alcance_total: float = alcance_ataque + float(inimigo.raio)
 	if not Combate.em_alcance(position, inimigo.position, alcance_total):
 		var destino := Vector3(inimigo.position.x, position.y, inimigo.position.z)
-		position = Movimento.proximo_passo(position, destino, velocidade, delta)
+		_deslocar(Movimento.proximo_passo(position, destino, velocidade, delta) - position)
 		alvo = position
 		Modelos.repetir(_anim, "Running_A")
 	elif recarga <= 0.0:
@@ -200,6 +200,17 @@ func _perseguir_e_atacar(delta: float) -> void:
 		_efeito_ataque(inimigo.position)
 		inimigo.receber_dano(dano_ataque)
 		recarga = intervalo_ataque
+
+func _deslocar(movimento: Vector3) -> void:
+	if not is_inside_tree():
+		position += movimento
+		return
+	var colisao := move_and_collide(movimento)
+	if colisao == null:
+		return
+	var restante := colisao.get_remainder().slide(colisao.get_normal())
+	if restante.length_squared() > 0.0001:
+		move_and_collide(restante)
 
 ## Efeito visual de cada herói: flecha, bola de fogo ou faíscas do golpe.
 func _efeito_ataque(onde: Vector3) -> void:

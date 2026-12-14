@@ -3,8 +3,8 @@ extends RefCounted
 ## Funções puras de movimento, sem dependência de cena (fáceis de testar).
 
 ## Limites do mapa (metade da largura e do comprimento do chão, menos uma folga).
-const LIMITE_X := 19.0
-const LIMITE_Z := 35.0
+const LIMITE_X := 118.0
+const LIMITE_Z := 118.0
 
 ## Dá um passo em direção ao alvo sem ultrapassá-lo.
 static func proximo_passo(posicao: Vector3, alvo: Vector3, velocidade: float, delta: float) -> Vector3:
