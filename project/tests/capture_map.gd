@@ -17,7 +17,8 @@ func _capturar() -> void:
 	await process_frame
 	var camera: Camera3D = cena.get_node("Camera")
 	var heroi = cena.get_node("Heroi")
-	cena.get_node("Hud").visible = false
+	var hud = cena.get_node("Hud")
+	hud.visible = false
 	cena.get_node("Boneco").visible = false
 	heroi.configurar("guerreiro")
 	heroi.visible = true
@@ -30,17 +31,27 @@ func _capturar() -> void:
 	camera.look_at(Vector3.ZERO, Vector3(0.0, 0.0, -1.0))
 	await process_frame
 	await process_frame
-	_salvar("mapa_aereo.png", diretorio)
+	_salvar("missao05_mapa.png", diretorio)
 	root.size = Vector2i(1280, 720)
 	DisplayServer.window_set_size(Vector2i(1280, 720))
 	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 	camera.fov = 70.0
 	camera.position = heroi.position + Vector3(0.0, 30.0, 20.0)
 	camera.look_at(heroi.position, Vector3.UP)
+	hud.visible = true
+	hud._ao_escolher("guerreiro")
+	cena.get_node("Minions").criar_onda()
 	await process_frame
 	await process_frame
 	await process_frame
-	_salvar("mapa_jogo.png", diretorio)
+	_salvar("missao05_gameplay.png", diretorio)
+	heroi.visible = false
+	hud.painel_status.visible = false
+	hud.painel_controles.visible = false
+	hud.painel_selecao.visible = true
+	await process_frame
+	await process_frame
+	_salvar("missao05_hud.png", diretorio)
 	quit()
 
 func _testar_travessia_e_torre(heroi: CharacterBody3D) -> void:

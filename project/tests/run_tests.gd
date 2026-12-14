@@ -37,8 +37,35 @@ func _initialize() -> void:
 	_testar_guardiao()
 	_testar_assets()
 	conferir(bool(ProjectSettings.get_setting("rendering/textures/vram_compression/import_etc2_astc", false)), "compressão Android ativa")
+	_testar_configuracao_android()
 	print("RESULTADO: %d falha(s)" % falhas)
 	quit(1 if falhas > 0 else 0)
+
+func _testar_configuracao_android() -> void:
+	conferir(ProjectSettings.get_setting("application/config/name") == "BRAVAK", "nome de aplicativo BRAVAK")
+	conferir(ProjectSettings.get_setting("application/config/version") == "0.9.0", "versão de aplicativo configurada")
+	conferir(ProjectSettings.get_setting("rendering/renderer/rendering_method.mobile") == "gl_compatibility", "renderer mobile compatível")
+	conferir(ProjectSettings.get_setting("display/window/handheld/orientation") == 0, "orientação horizontal configurada")
+	var preset := ConfigFile.new()
+	var erro := preset.load("res://export_presets.cfg")
+	conferir(erro == OK, "preset de exportação Android legível")
+	if erro != OK:
+		return
+	conferir(preset.get_value("preset.0.options", "package/unique_name") == "com.bravak.game", "identificador Android BRAVAK")
+	conferir(preset.get_value("preset.0.options", "package/name") == "BRAVAK", "nome Android BRAVAK")
+	conferir(preset.get_value("preset.0.options", "permissions/internet") == false, "sem permissão de rede desnecessária")
+	var icones := [
+		["icons/icon_1024x1024", "res://assets/bravak_icon.png"],
+		["launcher_icons/main_192x192", "res://assets/bravak_icon_192.png"],
+		["launcher_icons/adaptive_background_432x432", "res://assets/bravak_icon_background.png"],
+		["launcher_icons/adaptive_foreground_432x432", "res://assets/bravak_icon_foreground.png"],
+		["launcher_icons/adaptive_monochrome_432x432", "res://assets/bravak_icon_monochrome.png"],
+	]
+	var icones_validos := true
+	for item in icones:
+		if preset.get_value("preset.0.options", item[0]) != item[1] or not FileAccess.file_exists(item[1]):
+			icones_validos = false
+	conferir(icones_validos, "ícones Android legados e adaptativos configurados")
 
 func _testar_scripts() -> void:
 	for caminho in ["res://scripts/main.gd", "res://characters/heroi.gd", "res://characters/alvo.gd", "res://characters/estrutura.gd", "res://characters/modelo_heroi.gd", "res://environments/mapa.gd", "res://interface/hud.gd", "res://interface/joystick.gd", "res://systems/movimento.gd", "res://systems/combate.gd", "res://systems/herois_dados.gd", "res://systems/pecas.gd", "res://characters/minion.gd", "res://systems/ondas.gd", "res://systems/modelos.gd", "res://systems/instancias.gd", "res://systems/efeitos.gd", "res://characters/guardiao.gd", "res://environments/cristal.gd"]:
@@ -489,6 +516,11 @@ func _testar_hud() -> void:
 	conferir(hud.rotulo_mensagem.visible and hud.rotulo_mensagem.text == "VITÓRIA!", "mensagem de fim aparece")
 	hud.mostrar_mensagem("")
 	conferir(not hud.rotulo_mensagem.visible, "mensagem some quando vazia")
+	hud._aplicar_layout(Vector2(1280.0, 720.0))
+	conferir(hud.joystick.anchor_bottom == 1.0 and hud.joystick.offset_bottom < 0.0 and hud.joystick.custom_minimum_size.x < 220.0, "joystick redimensiona e permanece ancorado em 1280x720")
+	conferir(hud._caixa_habilidade.anchor_right == 1.0 and hud._caixa_habilidade.offset_right < 0.0 and hud.botao_habilidade.custom_minimum_size.x <= 360.0, "habilidade respeita a borda em resolução mobile")
+	hud._aplicar_layout(Vector2(2340.0, 1080.0))
+	conferir(hud.joystick.anchor_left == 0.0 and hud.joystick.anchor_bottom == 1.0 and hud._botoes_selecao.size() == 3, "HUD mantém layout horizontal em proporção ampla")
 	no.free()
 
 func _testar_guardiao() -> void:

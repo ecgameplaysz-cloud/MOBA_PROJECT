@@ -41,7 +41,7 @@ void fragment() {
 		distancia_segmento(p, vec2(-3.0, -50.0), vec2(20.0, -54.0)),
 		min(distancia_segmento(p, vec2(20.0, -54.0), vec2(45.0, -51.0)), distancia_segmento(p, vec2(45.0, -51.0), vec2(72.0, -55.0)))
 	);
-	float ruido = (texture(terra, p / 19.0).r - 0.5) * 2.0;
+	float ruido = (t.r - 0.5) * 2.0;
 	float principais = min(min(topo, meio), baixo);
 	float caminho_principal = 1.0 - smoothstep(6.5, 9.0, principais + ruido);
 	float caminho_secundario = 1.0 - smoothstep(3.2, 5.2, min(conexao_norte, conexao_sul) + ruido * 0.6);
@@ -50,7 +50,7 @@ void fragment() {
 	float base = smoothstep(86.0, 94.0, abs(p.y)) * (1.0 - smoothstep(16.0, 21.0, abs(p.x)));
 	vec3 time = p.y > 0.0 ? vec3(0.72, 0.88, 1.12) : vec3(1.12, 0.76, 0.72);
 	cor = mix(cor, s * time, base);
-	float var = texture(grama, p / 43.0).r;
+	float var = mix(g.r, t.r, 0.5);
 	ALBEDO = cor * mix(0.92, 1.08, var);
 	ROUGHNESS = 0.95;
 }

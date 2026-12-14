@@ -21,6 +21,9 @@ var painel_controles: Control
 var joystick
 var botao_habilidade: Button
 var rotulo_habilidade: Label
+var _titulo_selecao: Label
+var _caixa_habilidade: VBoxContainer
+var _botoes_selecao: Array[Button] = []
 
 func construir() -> void:
 	if construido:
@@ -35,6 +38,12 @@ func construir() -> void:
 	_criar_mensagem(raiz)
 	_criar_selecao(raiz)
 	_criar_controles(raiz)
+	var viewport := get_viewport()
+	if viewport != null:
+		viewport.size_changed.connect(_ajustar_layout)
+		_aplicar_layout(viewport.get_visible_rect().size)
+	else:
+		_aplicar_layout(Vector2(1920.0, 1080.0))
 
 func _rotulo(texto: String, tamanho: int) -> Label:
 	var r := Label.new()
@@ -85,15 +94,16 @@ func _criar_selecao(raiz: Control) -> void:
 	caixa.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	caixa.add_theme_constant_override("separation", 20)
 	painel_selecao.add_child(caixa)
-	caixa.add_child(_rotulo("Escolha seu herói", 64))
+	_titulo_selecao = _rotulo("Escolha seu herói", 64)
+	caixa.add_child(_titulo_selecao)
+	_botoes_selecao.clear()
 	for id in HeroisDados.ORDEM:
 		var d: Dictionary = HeroisDados.obter(id)
 		var botao := Button.new()
-		botao.custom_minimum_size = Vector2(1300.0, 170.0)
 		botao.text = "%s\n%s" % [d["nome"], HeroisDados.resumo(id)]
-		botao.add_theme_font_size_override("font_size", 36)
 		botao.pressed.connect(_ao_escolher.bind(id))
 		caixa.add_child(botao)
+		_botoes_selecao.append(botao)
 
 func _criar_controles(raiz: Control) -> void:
 	painel_controles = Control.new()
@@ -103,31 +113,78 @@ func _criar_controles(raiz: Control) -> void:
 	raiz.add_child(painel_controles)
 
 	joystick = Joystick.new()
-	joystick.position = Vector2(48.0, 1080.0 - joystick.custom_minimum_size.y - 48.0)
+	joystick.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	joystick.movimento.connect(_ao_movimento_joystick)
 	painel_controles.add_child(joystick)
 
-	var caixa := VBoxContainer.new()
-	caixa.anchor_left = 1.0
-	caixa.anchor_right = 1.0
-	caixa.anchor_top = 1.0
-	caixa.anchor_bottom = 1.0
-	caixa.position = Vector2(-420.0, -230.0)
-	caixa.custom_minimum_size = Vector2(360.0, 180.0)
-	caixa.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	painel_controles.add_child(caixa)
+	_caixa_habilidade = VBoxContainer.new()
+	_caixa_habilidade.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_caixa_habilidade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	painel_controles.add_child(_caixa_habilidade)
 
 	rotulo_habilidade = _rotulo("", 28)
 	rotulo_habilidade.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	caixa.add_child(rotulo_habilidade)
+	_caixa_habilidade.add_child(rotulo_habilidade)
 
 	botao_habilidade = Button.new()
 	botao_habilidade.text = "Habilidade"
 	botao_habilidade.custom_minimum_size = Vector2(360.0, 120.0)
 	botao_habilidade.add_theme_font_size_override("font_size", 34)
 	botao_habilidade.pressed.connect(_ao_habilidade)
-	caixa.add_child(botao_habilidade)
+	_caixa_habilidade.add_child(botao_habilidade)
 	painel_controles.visible = false
+
+func _ajustar_layout() -> void:
+	var viewport := get_viewport()
+	if viewport != null:
+		_aplicar_layout(viewport.get_visible_rect().size)
+
+func _aplicar_layout(tamanho: Vector2) -> void:
+	if tamanho.x <= 0.0 or tamanho.y <= 0.0:
+		return
+	var escala := clampf(tamanho.y / 1080.0, 0.55, 1.0)
+	var margens := Vector4(32.0, 32.0, 32.0, 32.0)
+	if OS.get_name() == "Android":
+		var tela := DisplayServer.screen_get_size()
+		var area := DisplayServer.get_display_safe_area()
+		if tela.x > 0 and tela.y > 0 and area.size != Vector2i.ZERO:
+			var fator := tamanho / Vector2(tela)
+			margens.x = maxf(margens.x, float(area.position.x) * fator.x)
+			margens.y = maxf(margens.y, float(area.position.y) * fator.y)
+			margens.z = maxf(margens.z, float(tela.x - area.end.x) * fator.x)
+			margens.w = maxf(margens.w, float(tela.y - area.end.y) * fator.y)
+
+	painel_status.position = Vector2(margens.x, margens.y)
+	rotulo_versao.add_theme_font_size_override("font_size", roundi(30.0 * escala))
+	rotulo_nome.add_theme_font_size_override("font_size", roundi(44.0 * escala))
+	barra_vida.custom_minimum_size = Vector2(minf(600.0 * escala, tamanho.x * 0.42), 44.0 * escala)
+	rotulo_mensagem.add_theme_font_size_override("font_size", roundi(minf(140.0 * escala, tamanho.y * 0.16)))
+
+	var largura_selecao := minf(1300.0 * escala, maxf(0.0, tamanho.x - margens.x - margens.z - 32.0))
+	_titulo_selecao.add_theme_font_size_override("font_size", roundi(64.0 * escala))
+	for botao in _botoes_selecao:
+		botao.custom_minimum_size = Vector2(largura_selecao, 170.0 * escala)
+		botao.add_theme_font_size_override("font_size", roundi(36.0 * escala))
+
+	var lado_joystick := 220.0 * escala
+	joystick.raio_base = 110.0 * escala
+	joystick.raio_knob = 42.0 * escala
+	joystick.custom_minimum_size = Vector2.ONE * lado_joystick
+	joystick.offset_left = margens.x
+	joystick.offset_right = margens.x + lado_joystick
+	joystick.offset_top = -margens.w - lado_joystick
+	joystick.offset_bottom = -margens.w
+
+	var largura_habilidade := minf(360.0 * escala, tamanho.x * 0.36)
+	var altura_habilidade := 180.0 * escala
+	_caixa_habilidade.custom_minimum_size = Vector2(largura_habilidade, altura_habilidade)
+	_caixa_habilidade.offset_left = -margens.z - largura_habilidade
+	_caixa_habilidade.offset_right = -margens.z
+	_caixa_habilidade.offset_top = -margens.w - altura_habilidade
+	_caixa_habilidade.offset_bottom = -margens.w
+	rotulo_habilidade.add_theme_font_size_override("font_size", roundi(28.0 * escala))
+	botao_habilidade.custom_minimum_size = Vector2(largura_habilidade, 120.0 * escala)
+	botao_habilidade.add_theme_font_size_override("font_size", roundi(34.0 * escala))
 
 func _ao_movimento_joystick(direcao: Vector2) -> void:
 	joystick_movimento.emit(direcao)
@@ -144,26 +201,38 @@ func _ao_escolher(id: String) -> void:
 	heroi_escolhido.emit(id)
 
 func definir_habilidade(dados: Dictionary) -> void:
-	rotulo_habilidade.text = dados["nome"]
+	if rotulo_habilidade.text != dados["nome"]:
+		rotulo_habilidade.text = dados["nome"]
 	botao_habilidade.tooltip_text = dados["descricao"]
 
 func atualizar_habilidade(recarga: float, nome: String = "") -> void:
-	if nome != "":
+	if nome != "" and rotulo_habilidade.text != nome:
 		rotulo_habilidade.text = nome
-	botao_habilidade.disabled = recarga > 0.0
+	var desabilitado := recarga > 0.0
+	if botao_habilidade.disabled != desabilitado:
+		botao_habilidade.disabled = desabilitado
 	if recarga > 0.0:
-		botao_habilidade.text = "Habilidade %.1fs" % recarga
+		var texto := "Habilidade %.1fs" % recarga
+		if botao_habilidade.text != texto:
+			botao_habilidade.text = texto
 	else:
-		botao_habilidade.text = "Habilidade"
+		if botao_habilidade.text != "Habilidade":
+			botao_habilidade.text = "Habilidade"
 
 func definir_versao(texto: String) -> void:
-	rotulo_versao.text = texto
+	if rotulo_versao.text != texto:
+		rotulo_versao.text = texto
 
 func atualizar_vida(nome: String, vida: int, vida_max: int, vivo: bool) -> void:
-	rotulo_nome.text = nome if vivo else nome + " (derrotado)"
-	barra_vida.max_value = vida_max
-	barra_vida.value = vida
+	var texto_nome := nome if vivo else nome + " (derrotado)"
+	if rotulo_nome.text != texto_nome:
+		rotulo_nome.text = texto_nome
+	if not is_equal_approx(barra_vida.max_value, float(vida_max)):
+		barra_vida.max_value = vida_max
+	if not is_equal_approx(barra_vida.value, float(vida)):
+		barra_vida.value = vida
 
 func mostrar_mensagem(texto: String) -> void:
-	rotulo_mensagem.text = texto
+	if rotulo_mensagem.text != texto:
+		rotulo_mensagem.text = texto
 	rotulo_mensagem.visible = texto != ""

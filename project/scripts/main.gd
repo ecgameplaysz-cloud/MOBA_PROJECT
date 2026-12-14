@@ -32,7 +32,7 @@ func _ready() -> void:
 	ondas.name = "Minions"
 	add_child(ondas)
 	hud.construir()
-	hud.definir_versao("MOBA_PROJECT %s - toque no chão: mover | toque no inimigo: atacar" % ProjectSettings.get_setting("application/config/version"))
+	hud.definir_versao("BRAVAK %s - joystick: mover | toque no inimigo: atacar" % ProjectSettings.get_setting("application/config/version"))
 	hud.heroi_escolhido.connect(_iniciar)
 	hud.joystick_movimento.connect(_ao_movimento_joystick)
 	hud.habilidade_usada.connect(_ao_usar_habilidade)
@@ -121,7 +121,7 @@ func _process(delta: float) -> void:
 	if not jogo_ativo:
 		return
 	var desejada: Vector3 = heroi.position + DESLOCAMENTO_CAMERA
-	camera.position = camera.position.lerp(desejada, minf(1.0, 8.0 * delta))
+	camera.position = camera.position.lerp(desejada, 1.0 - exp(-8.0 * delta))
 	hud.atualizar_vida(heroi.nome, heroi.vida, heroi.vida_max, heroi.vivo)
 	hud.atualizar_habilidade(heroi.recarga_habilidade, heroi.obter_habilidade().get("nome", ""))
 	if marcador.visible and not heroi.movendo:
