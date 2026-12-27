@@ -1,0 +1,56 @@
+name: conquista-apk
+on:
+  workflow_dispatch:
+  push:
+    branches: [conquista]
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GODOT: "4.7.2"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "17"}
+      - name: Baixar Godot
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/$GODOT-stable
+          bin=Godot_v$GODOT-stable_linux.x86_64
+          tpl=Godot_v$GODOT-stable_export_templates.tpz
+          cd "$RUNNER_TEMP"
+          curl -fsSLO $base/$bin.zip
+          curl -fsSLO $base/$tpl
+          curl -fsSLO $base/SHA512-SUMS.txt
+          grep -E " ($bin.zip|$tpl)$" SHA512-SUMS.txt | sha512sum -c -
+          unzip -q $bin.zip && mv $bin godot
+          dir=$HOME/.local/share/godot/export_templates/$GODOT.stable
+          mkdir -p $dir && unzip -q $tpl && mv templates/* $dir/
+      - name: Configurar Android
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "build-tools;35.0.1" "platforms;android-35" > /dev/null
+          mkdir -p ~/.config/godot
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" > ~/.config/godot/editor_settings-4.7.tres
+      - name: Gerar APK
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ github.workspace }}/android/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: |
+          mkdir -p build
+          "$RUNNER_TEMP/godot" --headless --path project --import
+          "$RUNNER_TEMP/godot" --headless --path project --quit-after 200 2>&1 | tee teste.log
+          ! grep -E "SCRIPT ERROR|Parse Error" teste.log
+          "$RUNNER_TEMP/godot" --headless --path project --export-debug Android "$PWD/build/conquista.apk"
+          test -s build/conquista.apk
+      - name: Publicar APK para download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view conquista-apk >/dev/null 2>&1; then
+            gh release upload conquista-apk build/conquista.apk --clobber
+          else
+            gh release create conquista-apk build/conquista.apk --target "$GITHUB_SHA" --prerelease --title "Conquista (APK de teste)" --notes "Baixe o conquista.apk e instale no celular."
+          fi
